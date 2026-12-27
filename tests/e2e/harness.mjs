@@ -19,6 +19,7 @@ export async function launch(data = mkdtempSync(path.join(os.tmpdir(), 'selah-e2
   const errs = [], hook = (p) => { p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()) }); p.on('pageerror', (e) => errs.push(e.message)) }
   app.on('window', hook)
   const page = await app.firstWindow(); hook(page); page.setDefaultTimeout(5000)
+  page.on('filechooser', () => {}) // 계속 듣고 있어야 한다. 매번 새로 들으면 창이 먼저 열려 가끔 놓친다
   await page.waitForSelector('.app', { timeout: 15000 }); await sleep(500)
   if (!setup && (await page.locator('[data-setup-skip]').count())) { await page.locator('[data-setup-skip]').click(); await page.locator(`[data-uimode=${mode}]`).click(); await sleep(200) }
   const out = async (id) => until(async () => { const w = app.windows().find((x) => x.url().includes('screen=' + id)); return w && (await w.evaluate(() => !!document.querySelector('#root')?.firstChild)) ? w : null }, '출력 창이 없음: ' + id)
