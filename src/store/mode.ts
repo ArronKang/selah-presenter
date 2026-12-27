@@ -10,6 +10,9 @@ import { L } from '../lib/i18n'
 /** 일반 모드: 배치는 그대로 두고 자주 쓰는 기능만 보이며 PPT 단축키를 쓴다. 전문가 모드: 모든 기능을 보인다. */
 export const useGeneral = () => useDoc((s) => s.doc.settings.uiMode === 'general')
 export const general = () => doc().settings.uiMode === 'general'
+/** 코어 4개 이하이거나 메모리 4GB 이하이면 느린 PC로 본다 */
+const weak = typeof navigator !== 'undefined' && ((navigator.hardwareConcurrency || 8) <= 4 || ((navigator as any).deviceMemory || 8) <= 4)
+export const useLite = () => useDoc((s) => (s.doc.settings.lite === 'auto' ? weak : s.doc.settings.lite === 'on'))
 export function setUiMode(m: 'general' | 'expert') {
   if (doc().settings.uiMode === m) return
   edit('', (d) => { d.settings.uiMode = m }, { undo: false })

@@ -1,7 +1,7 @@
 {
   "name": "selah-presenter",
   "productName": "Selah Presenter",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "교회 예배 자막·미디어 송출 프로그램",
   "author": "Selah Presenter",
   "license": "UNLICENSED",
@@ -20,7 +20,7 @@
     "dist:win": "npm run build && node scripts/dist-win.mjs",
     "dist:mac": "npm run build && electron-builder --mac --publish never",
     "assets": "node scripts/build-bibles.mjs",
-    "test:e2e": "node tests/e2e/output.mjs && node tests/e2e/edit.mjs && node tests/e2e/net.mjs && node tests/e2e/restore.mjs && node tests/e2e/general.mjs"
+    "test:e2e": "node tests/e2e/output.mjs && node tests/e2e/edit.mjs && node tests/e2e/net.mjs && node tests/e2e/restore.mjs && node tests/e2e/general.mjs && node tests/e2e/songs.mjs"
   },
   "devDependencies": {
     "@fontsource/black-han-sans": "^6.0.0",

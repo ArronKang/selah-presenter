@@ -8,7 +8,8 @@ import { sampleDoc } from '../model/sample'
 import { migrate } from '../model/defaults'
 import { L, setLang } from '../lib/i18n'
 
-setAutoFreeze(true)
+// 얼리기는 실수를 찾는 장치라 개발할 때만 쓴다. 곡이 많으면 첫 편집이 느려진다.
+setAutoFreeze(import.meta.env.DEV)
 interface DocState { doc: Doc; ready: boolean; past: { doc: Doc; label: string }[]; future: { doc: Doc; label: string }[]; saved: 'saved' | 'saving' | 'error'; savedAt: number }
 export const useDoc = create<DocState>(() => ({ doc: null as unknown as Doc, ready: false, past: [], future: [], saved: 'saved', savedAt: 0 }))
 export const doc = () => useDoc.getState().doc

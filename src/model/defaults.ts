@@ -109,7 +109,7 @@ export const defaultKeys = (): Record<string, string> => ({
   undo: 'Mod+Z', redo: 'Mod+Shift+Z', copy: 'Mod+C', paste: 'Mod+V', cut: 'Mod+X', duplicate: 'Mod+D', selectAll: 'Mod+A', quickEdit: 'Enter', help: 'Mod+/',
 })
 export const defaultSettings = (): Settings => ({
-  lang: 'ko', churchName: '', uiMode: 'expert', setup: false, slideTransition: { type: 'dissolve', ms: 300 }, mediaTransition: { type: 'dissolve', ms: 800 }, audioFade: 800,
+  lang: 'ko', churchName: '', uiMode: 'expert', setup: false, lite: 'auto', slideTransition: { type: 'dissolve', ms: 300 }, mediaTransition: { type: 'dissolve', ms: 800 }, audioFade: 800,
   nextItemOnEnd: true, hideCursor: true, confirmDelete: true, keepAwake: true, skipBlank: null, audioOut: '', masterVolume: 1,
   network: { on: false, port: 8900, pin: '' }, keys: defaultKeys(),
   bible: { versions: ['krv'], perSlide: 1, showNumbers: true, refMode: 'each', showVersion: true, themeId: 'th-bible', mediaId: null, libraryId: null, maxChars: 0 },

@@ -134,7 +134,7 @@ function ipc() {
   const h = (ch: string, fn: (...a: any[]) => unknown) => ipcMain.handle(ch, (e, ...a) => { if (!win || e.sender !== win.webContents) throw new Error('허용되지 않은 요청'); return fn(...a) })
   const o = (ch: string, fn: (...a: any[]) => void) => ipcMain.on(ch, (e, ...a) => { if (win && e.sender === win.webContents) fn(...a) })
   const ab = (b: Buffer) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)
-  h('st:load', () => store.load()); h('st:get', (k) => store.get(k)); h('st:put', (e) => store.put(e)); h('st:backup', (n, j) => store.backup(n, j)); h('st:list', () => store.listBackups()); h('st:read', (f) => store.readBackup(f)); h('st:folder', () => store.root); h('st:open', async () => { await shell.openPath(store.root) })
+  h('st:load', () => store.load()); h('st:get', (k) => store.get(k)); h('st:put', (e) => store.put(e)); h('st:backup', (n, j) => store.backup(n, j)); h('st:auto-backup', (n) => store.autoBackup(n)); h('st:list', () => store.listBackups()); h('st:read', (f) => store.readBackup(f)); h('st:folder', () => store.root); h('st:open', async () => { await shell.openPath(store.root) })
   h('displays', displays); h('outputs', (l) => setOutputs(l))
   h('pick', async (q: { title: string; filters: Electron.FileFilter[]; multi?: boolean; read?: boolean }) => { const r = await dialog.showOpenDialog(win!, { title: q.title, filters: q.filters, properties: q.multi ? ['openFile', 'multiSelections'] : ['openFile'] }); return Promise.all(r.filePaths.map(async (p) => ({ path: p, name: path.basename(p), ...(q.read ? { data: ab(await fs.readFile(p)) } : {}) }))) })
   h('read', async (p) => { if (!isMedia(p)) throw new Error('미디어 파일이 아닙니다'); return ab(await fs.readFile(p)) })

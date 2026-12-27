@@ -193,6 +193,8 @@ export interface Settings {
   uiMode: 'general' | 'expert'
   /** 처음 설정을 마쳤는지 */
   setup: boolean
+  /** 느린 PC용 가벼운 화면. auto면 PC 사양을 보고 정한다 */
+  lite: 'auto' | 'on' | 'off'
   slideTransition: Transition
   mediaTransition: Transition
   audioFade: number

@@ -1,4 +1,4 @@
-import { useMemo, useState, type MouseEvent, type DragEvent } from 'react'
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type MouseEvent, type DragEvent } from 'react'
 import { I, LibIcon, PlIcon } from '../ui/icons'
 import { InlineEdit, menuFrom, openMenu, startDrag, curDrag, half, Split, type MenuItem } from '../ui/base'
 import { doc, edit, editPres, useDoc } from '../store/doc'
@@ -13,7 +13,7 @@ import { L } from '../lib/i18n'
 import { match } from '../lib/hangul'
 import { isElectron } from '../lib/bridge'
 import { general } from '../store/mode'
-import { slideText } from '../model/make'
+import { inLyrics } from '../lib/songs'
 
 export function presMenu(p: Presentation, item?: { pl: Playlist; it: PlaylistItem }): MenuItem[] {
   const d = doc()
@@ -97,15 +97,20 @@ function Sources() {
 function Items() {
   const d = useDoc((s) => s.doc), src = useUI((s) => s.source), presId = useUI((s) => s.presId), itemId = useUI((s) => s.itemId), editing = useUI((s) => s.editing)
   const liveSlide = useLive((s) => s.slide), liveAnn = useLive((s) => s.ann), cursor = useLive((s) => s.cursorItem), media = useLive((s) => s.media?.media.id)
-  const [q, setQ] = useState(''), [drop, setDrop] = useState<{ id: string; b: number } | null>(null)
+  const [q0, setQ] = useState(''), q = useDeferredValue(q0), [drop, setDrop] = useState<{ id: string; b: number } | null>(null)
   const pl = src.type === 'playlist' ? d.playlists.find((p) => p.id === src.id) : undefined
   const list = useMemo(() => (pl ? [] : presInLibrary(d, src.id)), [pl, d.presentations, src.id])
-  const hit = (p: Presentation) => match(p.name, q) || (q.length > 1 && flatten(p, null).some((f) => match(slideText(f.slide), q)))
-  const shown = q ? list.filter(hit) : list
+  const hit = (p: Presentation) => match(p.name, q) || (q.length > 1 && inLyrics(p, q))
+  const shown = useMemo(() => (q ? list.filter(hit) : list), [list, q])
+  // 곡이 많으면 보이는 줄만 그린다(한 줄 26px)
+  const box = useRef<HTMLDivElement>(null), [top, setTop] = useState(0), many = shown.length > 120, H = 26
+  const rows = 26 + Math.ceil((box.current?.clientHeight ?? 800) / H), from = many ? Math.max(0, Math.min(shown.length - rows, Math.floor(top / H) - 12)) : 0, to = many ? Math.min(shown.length, from + rows) : shown.length
+  useEffect(() => { box.current?.scrollTo(0, 0); setTop(0) }, [src.id, q])
+  useEffect(() => { const i = many && presId ? shown.findIndex((p) => p.id === presId) : -1, b = box.current; if (b && i >= 0 && (i * H < b.scrollTop || (i + 1) * H > b.scrollTop + b.clientHeight)) b.scrollTop = i * H - b.clientHeight / 2 }, [presId, many, src.id])
   const items = pl ? (q ? pl.items.filter((i) => (i.type === 'pres' ? d.presentations[i.presId] && hit(d.presentations[i.presId]) : i.type === 'media' ? match(d.media[i.mediaId]?.name ?? '', q) : false)) : pl.items) : []
   const count = pl ? pl.items.filter((i) => i.type !== 'header').length : list.length
   const addMenu = (e: MouseEvent) => menuFrom(e, [
-    { label: L('새 프레젠테이션…', 'New Presentation…'), key: 'Mod+N', run: COMMANDS.newPres }, { label: L('가져오기…', 'Import…'), key: 'Mod+I', run: COMMANDS.import }, { label: L('성경 구절…', 'Bible Verses…'), run: COMMANDS.bible },
+    { label: L('새 프레젠테이션…', 'New Presentation…'), key: 'Mod+N', run: COMMANDS.newPres }, { label: L('여러 곡 한 번에 붙여 넣기…', 'Paste Many Songs…'), run: COMMANDS.bulkSongs }, { label: L('가져오기…', 'Import…'), key: 'Mod+I', run: COMMANDS.import }, { label: L('곡 폴더 통째로 가져오기…', 'Import Song Folder…'), run: COMMANDS.importFolder }, { label: L('성경 구절…', 'Bible Verses…'), run: COMMANDS.bible },
     ...(pl ? [{ sep: true }, { label: L('라이브러리에서 추가…', 'Add from Library…'), run: () => openModal('search', { add: true }) }, { label: L('머리글', 'Header'), run: COMMANDS.addHeader }] : []),
   ])
   const dnd = (it: PlaylistItem, i: number) => ({
@@ -125,7 +130,7 @@ function Items() {
   const ren = (p: Presentation) => (v: string | null) => { if (v) editPres(L('이름 변경', 'Rename'), p.id, (x) => { x.name = v }); setUI({ editing: null }) }
   return <>
     <div className="ih"><span>{L(`${count}개 항목`, `${count} ITEMS`)}</span><button className="ib" title={L('항목 추가', 'Add item')} data-add onClick={addMenu}><I.plus size={15} /></button></div>
-    <div className="items" onDragOver={(e) => { const k = curDrag()?.kind; if (pl && (k === 'pres' || k === 'item' || k === 'media')) e.preventDefault() }}
+    <div className="items" ref={box} onScroll={(e) => { if (many && Math.abs(e.currentTarget.scrollTop - top) > H * 6) setTop(e.currentTarget.scrollTop) }} onDragOver={(e) => { const k = curDrag()?.kind; if (pl && (k === 'pres' || k === 'item' || k === 'media')) e.preventDefault() }}
       onDrop={(e) => { const k = curDrag(); if (!pl || !k) return; e.preventDefault(); if (k.kind === 'pres') addToPlaylist(pl.id, k.ids.map(presItem)); if (k.kind === 'media') addToPlaylist(pl.id, k.ids.map(mediaItem)); if (k.kind === 'item') moveItem(k.playlistId, k.id, pl.id, pl.items.length) }}
       onContextMenu={(e) => { if (e.target === e.currentTarget) { addMenu(e); e.preventDefault() } }}>
       {items.map((it, i) => {
@@ -138,11 +143,12 @@ function Items() {
         return <div key={it.id} data-item={p.name} ref={itemId === it.id ? reveal : undefined} className={'it' + (itemId === it.id ? ' on focus' : '') + (liveSlide?.itemId === it.id || liveAnn?.itemId === it.id ? ' live' : '') + cls(it.id)} {...dnd(it, i)} onClick={() => selectPres(p.id, it.id)} onContextMenu={(e) => { selectPres(p.id, it.id); openMenu(e, presMenu(p, { pl: pl!, it })) }}>
           <I.logo size={15} /><span className="n"><InlineEdit v={p.name} on={editing === it.id} done={ren(p)} /></span><span className="lib">{d.libraries.find((l) => l.id === p.libraryId)?.name}</span></div>
       })}
-      {shown.map((p) => <div key={p.id} data-item={p.name} className={'it' + (presId === p.id ? ' on focus' : '') + (liveSlide?.presId === p.id ? ' live' : '')} draggable={editing !== p.id} onDragStart={(e) => startDrag(e, { kind: 'pres', ids: [p.id] }, p.name)} onClick={() => selectPres(p.id)} onDoubleClick={() => { const f = flatten(p)[0]; if (f) trigger(p.id, f.slide.id) }} onContextMenu={(e) => { selectPres(p.id); openMenu(e, presMenu(p)) }}>
+      {many && <div style={{ height: from * H }} />}{shown.slice(from, to).map((p) => <div key={p.id} data-item={p.name} className={'it' + (presId === p.id ? ' on focus' : '') + (liveSlide?.presId === p.id ? ' live' : '')} draggable={editing !== p.id} onDragStart={(e) => startDrag(e, { kind: 'pres', ids: [p.id] }, p.name)} onClick={() => selectPres(p.id)} onDoubleClick={() => { const f = flatten(p)[0]; if (f) trigger(p.id, f.slide.id) }} onContextMenu={(e) => { selectPres(p.id); openMenu(e, presMenu(p)) }}>
         <I.logo size={15} /><span className="n"><InlineEdit v={p.name} on={editing === p.id} done={ren(p)} /></span></div>)}
+      {many && <div style={{ height: (shown.length - to) * H }} />}
       {!items.length && !shown.length && <div style={{ padding: '22px 14px', color: '#9a9a9a', textAlign: 'center', lineHeight: 1.6 }}>{q ? L('찾는 항목이 없습니다', 'No matches') : pl ? L('비어 있습니다.\n+ 버튼을 누르거나 라이브러리에서 끌어다 놓으세요.', 'Empty. Click + or drag from a library.') : L('프레젠테이션이 없습니다.\n+ 버튼으로 만들어 보세요.', 'No presentations yet.')}</div>}
     </div>
-    <div className="sfoot"><label className="flt"><I.filter size={14} /><input placeholder={L('필터 (초성 가능)', 'Filter')} aria-label={L('항목 필터', 'Filter items')} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { setQ(''); e.currentTarget.blur() } }} />{q && <button className="ib" style={{ width: 16, height: 16 }} onClick={() => setQ('')} aria-label={L('지우기', 'Clear')}><I.x size={10} /></button>}</label></div>
+    <div className="sfoot"><label className="flt"><I.filter size={14} /><input placeholder={L('필터 (초성 가능)', 'Filter')} aria-label={L('항목 필터', 'Filter items')} value={q0} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { setQ(''); e.currentTarget.blur() } }} />{q && <button className="ib" style={{ width: 16, height: 16 }} onClick={() => setQ('')} aria-label={L('지우기', 'Clear')}><I.x size={10} /></button>}</label></div>
   </>
 }
 /** 고른 항목이 목록 밖에 있으면 보이게 스크롤한다 */

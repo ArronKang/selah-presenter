@@ -3,7 +3,7 @@ const call = (ch: string) => (...a: unknown[]) => ipcRenderer.invoke(ch, ...a)
 const on = (ch: string, cb: (x: any) => void) => { ipcRenderer.on(ch, (_e, x) => cb(x)) }
 contextBridge.exposeInMainWorld('selah', {
   platform: process.platform, version: process.argv.find((a) => a.startsWith('--selah-version='))?.slice(16) ?? '',
-  storage: { load: call('st:load'), get: call('st:get'), put: call('st:put'), backup: call('st:backup'), listBackups: call('st:list'), readBackup: call('st:read'), folder: call('st:folder'), openFolder: call('st:open') },
+  storage: { load: call('st:load'), get: call('st:get'), put: call('st:put'), backup: call('st:backup'), autoBackup: call('st:auto-backup'), listBackups: call('st:list'), readBackup: call('st:read'), folder: call('st:folder'), openFolder: call('st:open') },
   displays: call('displays'), onDisplays: (cb: any) => on('displays', cb), setOutputs: call('outputs'), onOutputClosed: (cb: any) => on('output-closed', cb),
   pickFiles: call('pick'), readFile: call('read'), saveFile: call('save'), pickFolder: call('folder'), writeInFolder: call('write-in'), pathForFile: (f: File) => webUtils.getPathForFile(f),
   importMedia: call('media:import'), saveMedia: call('media:save'), exists: call('exists'), reveal: call('reveal'), openExternal: call('external'), renderSlides: call('render'),

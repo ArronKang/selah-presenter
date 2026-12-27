@@ -2,7 +2,7 @@ import { strFromU8, unzipSync, zipSync, strToU8 } from 'fflate'
 import type { El, Group, ID, MediaItem, Presentation, Slide } from '../model/types'
 import { applyTheme, group, presentation, slide, textEl, uid } from '../model/make'
 import { doc, edit } from '../store/doc'
-import { groupFromHead, lyricsToPres, parseLyrics, themeOf, uniqueName } from '../store/ops'
+import { groupFromHead, lyricsToPres, parseLyrics, themeOf } from '../store/ops'
 import { G } from '../model/sample'
 import { makeMedia, mediaUrl, storeBytes } from './media'
 import { parsePro6, parsePro7, type ProDoc } from './pro7'
@@ -30,17 +30,18 @@ export function fromPro(d: ProDoc, name: string, lib: ID): Presentation {
     ids.set(g.id, x.id)
     return x
   })
-  const p = presentation(uniqueName(name), lib, groups, { song: d.author || d.copyright || d.ccli ? { author: d.author, copyright: d.copyright, number: d.ccli ? 'CCLI ' + d.ccli : undefined } : undefined })
+  const p = presentation(name, lib, groups, { song: d.author || d.copyright || d.ccli ? { author: d.author, copyright: d.copyright, number: d.ccli ? 'CCLI ' + d.ccli : undefined } : undefined })
   // 모든 슬라이드가 꺼짐으로 읽혔다면 필드가 없는 파일이므로 켜진 것으로 본다
   if (groups.every((g) => g.slides.every((s) => s.disabled))) groups.forEach((g) => g.slides.forEach((s) => { delete s.disabled }))
   p.arrangements = d.arrangements.map((a) => ({ id: uid('ar'), name: a.name || '배열', groupIds: a.groupIds.map((x) => ids.get(x)!).filter(Boolean), src: a.id })).filter((a) => a.groupIds.length).map(({ src, ...a }) => { if (src === d.selected) p.arrangementId = a.id; return a })
   return p
 }
 
+/** 파일의 이름을 그대로 쓴다. 이름이 겹치면 넣는 쪽에서 번호를 붙인다. */
 export async function importDocs(f: File, lib: ID): Promise<Presentation[]> {
   const b = new Uint8Array(await f.arrayBuffer()), n = stem(f.name)
   const ext = f.name.toLowerCase().split('.').pop()!
-  if (ext === 'txt') { const bl = parseLyrics(decodeText(b), doc().settings.linesPerSlide); return bl.length ? [lyricsToPres(uniqueName(n), lib, bl, doc().settings.defaultThemeId)] : [] }
+  if (ext === 'txt') { const bl = parseLyrics(decodeText(b), doc().settings.linesPerSlide); return bl.length ? [lyricsToPres(n, lib, bl, doc().settings.defaultThemeId)] : [] }
   if (ext === 'pro') return [fromPro(parsePro7(b), n, lib)]
   if (/^pro[456]$/.test(ext)) return [fromPro(parsePro6(decodeText(b)), n, lib)]
   if (ext === 'probundle') {
@@ -82,7 +83,7 @@ export function importPptx(b: Uint8Array, name: string, lib: ID): Presentation {
   })
   if (!slides.length) throw new Error('슬라이드를 찾지 못했습니다')
   const g = G('설교')
-  return presentation(uniqueName(name), lib, [group(g[0]!, g[1]!, slides)])
+  return presentation(name, lib, [group(g[0]!, g[1]!, slides)])
 }
 
 /* ───── PDF → 이미지 슬라이드 ───── */
@@ -114,7 +115,7 @@ export function importSongXml(xml: string, name: string, lib: ID): Presentation 
   else text = (d.querySelector('lyrics')?.textContent ?? '').split('\n').filter((l) => !/^[.;]/.test(l)).map((l) => l.replace(/^\d?\s/, '')).join('\n')
   const bl = parseLyrics(text, doc().settings.linesPerSlide)
   if (!bl.length) throw new Error('가사를 찾지 못했습니다')
-  return lyricsToPres(uniqueName(title), lib, bl, doc().settings.defaultThemeId)
+  return lyricsToPres(title, lib, bl, doc().settings.defaultThemeId)
 }
 
 /* ───── 자체 묶음 파일(.selah) ───── */
@@ -143,7 +144,7 @@ export async function importBundle(b: Uint8Array, lib: ID): Promise<Presentation
   edit('', (d) => { for (const m of Object.values(j.media as Record<string, MediaItem>)) if (!d.media[m.id]) { d.media[m.id] = { ...m, src: map.get(m.src) ?? m.src }; if (!m.src.startsWith('builtin:')) d.mediaPlaylists.find((x) => !x.isFolder)?.mediaIds.push(m.id) } }, { undo: false })
   return (j.presentations as Presentation[]).map((p) => {
     const c: Presentation = structuredClone(p)
-    c.id = uid('p'); c.name = uniqueName(p.name); c.libraryId = lib
+    c.id = uid('p'); c.name = p.name; c.libraryId = lib
     c.groups.forEach((g) => g.slides.forEach((s) => { s.id = uid('s'); s.els.forEach((e) => { if (e.src) e.src = map.get(e.src) ?? e.src }) }))
     return c
   })

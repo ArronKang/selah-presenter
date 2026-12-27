@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import type { MediaItem, Playback, LiveInput } from '../model/types'
 import { mediaUrl } from '../lib/media'
 import { playPos } from '../lib/time'
-import { now } from './ctx'
+import { StillCtx, now } from './ctx'
 
 const mediaFilter = (m: MediaItem) => [m.dim ? `brightness(${1 - m.dim})` : '', m.blur ? `blur(${m.blur}px)` : ''].filter(Boolean).join(' ') || undefined
 
@@ -34,7 +34,8 @@ function SyncedVideo({ pb }: { pb: Playback }) {
 }
 
 export function MediaView({ pb }: { pb: Playback }) {
-  const m = pb.media
+  const m = pb.media, still = useContext(StillCtx)
+  if (still && m.kind === 'video' && m.loop && m.thumb) return <img draggable={false} src={mediaUrl(m.thumb)} style={{ width: '100%', height: '100%', objectFit: m.fit, filter: mediaFilter(m), display: 'block' }} />
   if (m.kind === 'color') return <div style={{ position: 'absolute', inset: 0, background: m.src }} />
   if (m.kind === 'image') return <img draggable={false} src={mediaUrl(m.src)} style={{ width: '100%', height: '100%', objectFit: m.fit, filter: mediaFilter(m), display: 'block' }} />
   if (m.kind === 'video') return <SyncedVideo pb={pb} />

@@ -23,4 +23,14 @@ describe('저장 폴더 읽기', () => {
     const r = await s.load(); expect(r.workspace).toBe('{"a":1}'); expect(r.p_a).toBe(P('a')); expect(r.p_b).toBeUndefined(); expect(JSON.parse(r._unread)).toEqual(['b.json', 'c.json']); expect(readFileSync(f, 'utf8')).toBe('{깨짐')
   })
   it('목록 파일이 잠겨 있으면 오류를 내고 파일을 건드리지 않는다', async () => { const { s, w } = await make(); mkdirSync(w); await expect(s.load()).rejects.toThrow(); expect(existsSync(w)).toBe(true) })
+  it('곡이 많으면 묶음 사본으로 빨리 열고, 바뀐 곡은 원본을 읽는다', async () => {
+    const { s, d } = await make(); s.packDelay = 0; const all: Record<string, string> = { workspace: '{"a":1}' }; for (let i = 0; i < 250; i++) all['p_s' + i] = P('s' + i)
+    await s.put(all); await s.load(); for (let i = 0; i < 100 && !existsSync(s.pack); i++) await new Promise((r) => setTimeout(r, 20)); await new Promise((r) => setTimeout(r, 50))
+    await s.put({ p_s3: '{"id":"s3","name":"고침"}', p_s4: null }); const r = await s.load(); expect(Object.keys(r).filter((k) => k.startsWith('p_')).length).toBe(249); expect(r.p_s3).toContain('고침'); expect(r.p_s5).toBe(P('s5'))
+    writeFileSync(s.pack, '{깨짐'); expect((await s.load()).p_s5).toBe(P('s5')); expect(existsSync(path.join(d, 'presentations', 's5.json'))).toBe(true)
+  })
+  it('자동 백업은 저장 폴더의 내용과 같다', async () => {
+    const { s } = await make(); await s.put({ p_a: P('a'), p_b: P('b'), workspace: '{"libraries":[1]}' }); await s.autoBackup('자동')
+    const [b] = await s.listBackups(); expect(JSON.parse(await s.readBackup(b.file))).toEqual({ libraries: [1], presentations: { a: JSON.parse(P('a')), b: JSON.parse(P('b')) } })
+  })
 })

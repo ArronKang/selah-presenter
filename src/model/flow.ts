@@ -29,8 +29,9 @@ export function findSlide(p: Presentation, slideId: ID): { g: Group; gi: number;
   return null
 }
 
+const byName = new Intl.Collator('ko', { numeric: true })
 export const presInLibrary = (d: Doc, libId: ID) =>
-  Object.values(d.presentations).filter((p) => p.libraryId === libId).sort((a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true }))
+  Object.values(d.presentations).filter((p) => p.libraryId === libId).sort((a, b) => byName.compare(a.name, b.name))
 
 export const playlistPres = (d: Doc, pl: Playlist | undefined) =>
   (pl?.items ?? []).flatMap((it) => (it.type === 'pres' && d.presentations[it.presId] ? [{ it, p: d.presentations[it.presId] }] : []))

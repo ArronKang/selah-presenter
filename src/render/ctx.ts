@@ -29,3 +29,5 @@ if (typeof document !== 'undefined' && document.fonts) {
   document.fonts.addEventListener?.('loadingdone', () => bumpFonts())
 }
 export const useFontVersion = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f) }, () => fontVer)
+/** 저사양 PC의 미리보기: 반복 배경 영상을 정지 그림으로 보여 준다 */
+export const StillCtx = createContext(false)

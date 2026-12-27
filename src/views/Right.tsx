@@ -1,3 +1,5 @@
+import { StillCtx } from '../render/ctx'
+import { useLite } from '../store/mode'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { I, PlIcon, type IconName } from '../ui/icons'
 import { Btn, Check, Color, Empty, IB, InlineEdit, Num, Range, Sel, Split, Txt, menuFrom, openMenu, startDrag, useSize } from '../ui/base'
@@ -25,14 +27,15 @@ const LI: Record<LayerKey, IconName> = { audio: 'note', messages: 'plane', props
 function Meter() {
   const r = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    let id = 0; const pk = [0, 0]
-    const f = () => { const v = levels(); r.current?.childNodes.forEach((n, i) => { pk[i] = Math.max(v[i], pk[i] - 0.02); (n as HTMLElement).style.setProperty('--h', `${(1 - pk[i]) * 100}%`) }); id = requestAnimationFrame(f) }
-    id = requestAnimationFrame(f)
-    return () => cancelAnimationFrame(id)
+    let id = 0, idle = false; const pk = [0, 0]
+    const f = () => { const v = levels(), z = !v[0] && !v[1] && pk[0] <= 0 && pk[1] <= 0; if (z && idle) return; idle = z; r.current?.childNodes.forEach((n, i) => { pk[i] = Math.max(v[i], pk[i] - 0.06); (n as HTMLElement).style.setProperty('--h', `${(1 - pk[i]) * 100}%`) }) }
+    id = window.setInterval(f, 50)
+    return () => clearInterval(id)
   }, [])
   return <div className="vu" ref={r}><i /><i /></div>
 }
 function Preview({ w }: { w: number }) {
+  const lite = useLite()
   const packet = usePacketStore((s) => s.packet), sid = useUI((s) => s.previewScreen), L0 = useLive()
   const screens = useDoc((s) => s.doc.screens), scr = screens.find((s) => s.id === sid) ?? screens[0]
   const pw = w - 26 - 40, ratio = scr ? scr.h / scr.w : 0.5625, side = scr?.rotate === 90 || scr?.rotate === 270
@@ -43,7 +46,7 @@ function Preview({ w }: { w: number }) {
   const off = scr?.kind === 'stage' ? !L0.stageOn : !L0.audienceOn
   return <>
     <div className="pv" style={{ height: ph }}>
-      <div className={'scr' + (scr?.bg === 'transparent' ? ' ckb' : '')} style={{ width: pw, height: ph }} data-preview>{packet && scr && <ScreenBox packet={packet} screen={scr} w={vw} h={vh} black={false} />}<Meter /></div>
+      <div className={'scr' + (scr?.bg === 'transparent' ? ' ckb' : '')} style={{ width: pw, height: ph }} data-preview>{packet && scr && <StillCtx.Provider value={lite}><ScreenBox packet={packet} screen={scr} w={vw} h={vh} black={false} /></StillCtx.Provider>}<Meter /></div>
       <button className={'clr-all' + (any ? ' on' : '')} title={L('모두 지우기 (F1)', 'Clear All (F1)')} aria-label={L('모두 지우기', 'Clear All')} onClick={clearAll}><span><I.x size={11} /></span></button>
       <div className="lys">{LAYERS.map((l) => { const Ic = I[LI[l]]; return <button key={l} className={layerActive(L0, l) ? 'on' : ''} data-layer={l} title={L(layerName[l][0] + ' 지우기', 'Clear ' + layerName[l][1])} aria-label={L(layerName[l][0] + ' 지우기', 'Clear ' + layerName[l][1])} onClick={() => clear(l)}><Ic size={17} /></button> })}</div>
     </div>
@@ -53,6 +56,7 @@ function Preview({ w }: { w: number }) {
 
 /** 일반 모드: 같은 자리의 미리보기에 이름표와 넘기기 버튼, 다음 슬라이드를 더했다 */
 function Presenter({ w }: { w: number }) {
+  const lite = useLite()
   const packet = usePacketStore((s) => s.packet), S = useLive(), d = useDoc((s) => s.doc), scr = d.screens.find((s) => s.kind === 'audience') ?? d.screens[0]
   const pw = w - 54, ph = Math.round(pw * 0.5625); let vw = pw, vh = scr ? (pw * scr.h) / scr.w : ph
   if (scr?.rotate === 90 || scr?.rotate === 270) vh = pw * (scr.w / scr.h)
@@ -62,7 +66,7 @@ function Presenter({ w }: { w: number }) {
   const more = LAYERS.filter((l) => !main.some((m) => m[0] === l) && layerActive(S, l)).map((l): [LayerKey, string, string] => [l, layerName[l][0], layerName[l][1]])
   return <div className="prs">
     <div className="pv" style={{ height: ph }}>
-      <div className={'scr' + (scr?.bg === 'transparent' ? ' ckb' : '')} style={{ width: pw, height: ph }} data-preview>{packet && scr && <ScreenBox packet={packet} screen={scr} w={vw} h={vh} black={false} />}</div>
+      <div className={'scr' + (scr?.bg === 'transparent' ? ' ckb' : '')} style={{ width: pw, height: ph }} data-preview>{packet && scr && <StillCtx.Provider value={lite}><ScreenBox packet={packet} screen={scr} w={vw} h={vh} black={false} /></StillCtx.Provider>}</div>
       <div className="lys big"><button className={any ? 'on' : ''} title={L('모두 지우기 (F1)', 'Clear All (F1)')} onClick={clearAll}><I.x size={13} /><span>{L('모두', 'All')}</span></button>{[...main, ...more].map(([l, a, b]) => { const Ic = I[LI[l]]; return <button key={l} className={layerActive(S, l) ? 'on' : ''} data-layer={l} title={L(a + ' 지우기', 'Clear ' + b)} onClick={() => clear(l)}><Ic size={15} /><span>{L(a, b)}</span></button> })}</div>
     </div>
     <div className="pvn"><span>{p ? `${p.name} · ${(S.slide?.pos ?? 0) + 1}/${flat.length}` : L('슬라이드를 누르면 여기에 나타납니다', 'Click a slide to show it here')}</span>{!S.audienceOn && <span className="off">{L('청중 화면 꺼짐', 'Output off')}</span>}</div>

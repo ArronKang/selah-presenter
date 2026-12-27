@@ -10,7 +10,7 @@ const blobUrls = new Map<string, string>()
 
 export function mediaUrl(src: string | undefined): string {
   if (!src) return ''
-  if (src.startsWith('builtin:')) return './' + src.slice(8)
+  if (src.startsWith('builtin:')) return './' + src.slice(8).replace(/^(backgrounds\/.*)\.webm$/, '$1.mp4') // 1.2까지는 webm이었다
   if (src.startsWith('file:')) return (remote ? '/local/' : 'app://selah/local/') + encodeURIComponent(src.slice(5))
   if (src.startsWith('idb:')) return blobUrls.get(src) ?? ''
   return src

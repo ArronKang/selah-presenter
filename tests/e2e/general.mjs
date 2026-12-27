@@ -6,7 +6,7 @@ const bgOf = (l) => l.evaluate((e) => getComputedStyle(e).backgroundColor), BLUE
 await test('처음 켜면 설정 화면이 뜨고 끝까지 마칠 수 있다', async () => {
   await page.getByPlaceholder('예: 은혜교회').fill('은혜교회'); await t.shot('s0'); await page.keyboard.press('Enter'); await page.locator('[data-setup-mode=general].on').waitFor(); await t.shot('s1')
   await btn('다음').click(); await page.locator('.dp').first().waitFor(); const two = (await page.locator('.dp:not(.none)').count()) > 1; eq(await page.locator('.dp.on').count(), two ? 1 : 0); ok(await page.locator('.dp').first().isDisabled(), '조작 화면을 고를 수 있음'); await t.shot('s2'); await btn('다음').click()
-  await page.locator('.setup .thc').nth(1).click(); await t.shot('s3'); await btn('다음').click(); await t.shot('s4'); await btn('시작하기').click(); eq(await page.locator('.setup').count(), 0); ok((await page.locator('.titlebar .t').innerText()).startsWith('은혜교회'))
+  await page.locator('[data-themes] figure').first().waitFor(); eq(await page.locator('[data-themes] button').count(), 0); await t.shot('s3'); await btn('다음').click(); await t.shot('s4'); await btn('시작하기').click(); eq(await page.locator('.setup').count(), 0); ok((await page.locator('.titlebar .t').innerText()).startsWith('은혜교회'))
 })
 await test('일반 모드는 배치는 같고 어려운 기능을 숨긴다', async () => {
   for (const c of ['.side', '.main', '.right', '.mb']) ok(await page.locator(c).first().isVisible(), c); for (const id of ['reflow', 'more', 'look', 'live', 'stage']) eq(await tb(id).count(), 0, id)

@@ -3,14 +3,14 @@ import { defaultLayouts, defaultLooks, defaultScreens, defaultSettings, defaultT
 import { applyTheme, el, group, presentation, shadow, slide, textEl, uid } from './make'
 
 const BG: [string, string, string][] = [
-  ['marble-violet', '바이올렛 플로우', 'webm'], ['marble-ocean', '딥 오션', 'webm'], ['marble-aqua', '아쿠아 플로우', 'webm'], ['marble-graphite', '그래파이트', 'webm'],
-  ['marble-magenta', '마젠타 플로우', 'webm'], ['marble-ember', '엠버 플로우', 'webm'], ['frosted-glass', '프로스트 글라스', 'webm'], ['bokeh-gold', '골드 보케', 'webm'],
-  ['light-rays', '빛줄기', 'webm'], ['snowfall', '눈 내리는 밤', 'webm'], ['dawn-hills', '새벽 능선', 'jpg'], ['misty-mountains', '안개 산', 'jpg'], ['night-hills', '달밤', 'jpg'],
+  ['marble-violet', '바이올렛 플로우', 'mp4'], ['marble-ocean', '딥 오션', 'mp4'], ['marble-aqua', '아쿠아 플로우', 'mp4'], ['marble-graphite', '그래파이트', 'mp4'],
+  ['marble-magenta', '마젠타 플로우', 'mp4'], ['marble-ember', '엠버 플로우', 'mp4'], ['frosted-glass', '프로스트 글라스', 'mp4'], ['bokeh-gold', '골드 보케', 'mp4'],
+  ['light-rays', '빛줄기', 'mp4'], ['snowfall', '눈 내리는 밤', 'mp4'], ['dawn-hills', '새벽 능선', 'jpg'], ['misty-mountains', '안개 산', 'jpg'], ['night-hills', '달밤', 'jpg'],
 ]
 export const builtinMedia = (): Record<string, MediaItem> => {
   const out: Record<string, MediaItem> = {}
   for (const [f, name, ext] of BG) {
-    const v = ext === 'webm'
+    const v = ext === 'mp4'
     out['bg-' + f] = { id: 'bg-' + f, name, kind: v ? 'video' : 'image', src: `builtin:backgrounds/${f}.${ext}`, thumb: `builtin:backgrounds/${f}.thumb.jpg`, w: 1920, h: 1080, loop: v, fit: 'cover', volume: 0, end: 'hold', ...(v ? { duration: 8 } : {}) }
   }
   for (const [f, name] of [['pad-c', '기도 패드 C'], ['pad-d', '기도 패드 D'], ['pad-e', '기도 패드 E'], ['pad-g', '기도 패드 G'], ['pad-a', '기도 패드 A']])
@@ -129,7 +129,7 @@ export function sampleDoc(): Doc {
     ],
     media,
     mediaPlaylists: [
-      { id: 'mp-flow', name: '모션 배경', mediaIds: BG.filter((b) => b[2] === 'webm').map((b) => 'bg-' + b[0]) },
+      { id: 'mp-flow', name: '모션 배경', mediaIds: BG.filter((b) => b[2] === 'mp4').map((b) => 'bg-' + b[0]) },
       { id: 'mp-still', name: '풍경', mediaIds: BG.filter((b) => b[2] === 'jpg').map((b) => 'bg-' + b[0]) },
       { id: 'mp-color', name: '단색', mediaIds: Object.keys(media).filter((k) => k.startsWith('color-')) },
     ],

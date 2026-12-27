@@ -46,7 +46,7 @@ export async function importAny(files: File[], o: { imagesAsSlides?: boolean } =
   if (docs.length) {
     toast(L('문서를 읽는 중입니다…', 'Reading files…'))
     for (const f of docs) {
-      try { const r = await importDocs(f, defaultLib()); if (r.length) { addPresentations(r); n += r.length } else toast(L(`${f.name}: 가져올 글자나 슬라이드가 없습니다`, `${f.name}: nothing to import`), 'error') } catch (e: any) { console.error(e); toast(`${f.name}: ${e?.message ?? e}`, 'error') }
+      try { const r = await importDocs(f, defaultLib()); if (r.length) { const names = new Set(Object.values(doc().presentations).map((p) => p.name)); addPresentations(r.map((p) => { const name = names.has(p.name) ? uniqueName(p.name) : p.name; names.add(name); return { ...p, name } })); n += r.length } else toast(L(`${f.name}: 가져올 글자나 슬라이드가 없습니다`, `${f.name}: nothing to import`), 'error') } catch (e: any) { console.error(e); toast(`${f.name}: ${e?.message ?? e}`, 'error') }
     }
   }
   if (med.length) {
@@ -58,9 +58,9 @@ export async function importAny(files: File[], o: { imagesAsSlides?: boolean } =
   if (skip) toast(L(`지원하지 않는 파일 ${skip}개는 건너뛰었습니다`, `Skipped ${skip} unsupported file(s)`), 'error')
 }
 /** 브라우저·Electron 공용 파일 선택 */
-export function chooseFiles(accept: string, multi = true): Promise<File[]> {
+export function chooseFiles(accept: string, multi = true, folder = false): Promise<File[]> {
   return new Promise((res) => {
-    const i = document.createElement('input'); i.type = 'file'; i.multiple = multi; i.accept = accept
+    const i = document.createElement('input'); i.type = 'file'; i.multiple = multi; i.accept = accept; i.webkitdirectory = folder
     // 문서에 붙여 두지 않으면 선택 창이 떠 있는 동안 메모리에서 정리될 수 있다
     const end = (l: File[]) => { i.remove(); res(l) }
     i.style.display = 'none'; document.body.append(i)
@@ -90,7 +90,7 @@ export const COMMANDS: Record<string, () => void> = {
   clearAll, clearSlide: () => clear('slide'), clearMedia: () => clear('media'), clearProps: () => clear('props'), clearAudio: () => clear('audio'), clearMessages: () => clear('messages'), clearAnn: () => clear('announcements'),
   audience: () => toggleOutput('audience'), stage: () => toggleOutput('stage'),
   show: () => setMode('show'), edit: () => setMode('edit'), reflow: () => setMode('reflow'), bible: () => setMode('bible'),
-  search: () => openModal('search'), newPres: () => openModal('newPres'), import: () => { importDialog() }, media: () => setUI({ mediaOpen: !ui().mediaOpen }), settings: () => openModal('settings', {}), looks: () => openModal('looks'),
+  search: () => openModal('search'), newPres: () => openModal('newPres'), import: () => { importDialog() }, bulkSongs: () => openModal('bulk'), importFolder: async () => { const files = await chooseFiles('', true, true); if (files.length) openModal('folder', { files }) }, media: () => setUI({ mediaOpen: !ui().mediaOpen }), settings: () => openModal('settings', {}), looks: () => openModal('looks'),
   playPause: () => playPause('media'), undo, redo, copy: copySlides, paste: pasteSlides, cut: () => { copySlides(); deleteSelected() },
   duplicate: () => { const u = ui(); const p = doc().presentations[u.presId ?? '']; if (p && u.sel.length) insertSlides(p.id, flatten(p, null).filter((f) => u.sel.includes(f.slide.id)).map((f) => cloneSlide(f.slide)), u.sel.at(-1)) },
   selectAll: () => { const p = doc().presentations[ui().presId ?? '']; if (p) setUI({ sel: flatten(p, null).map((f) => f.slide.id) }) },

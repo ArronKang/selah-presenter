@@ -1,6 +1,6 @@
 import { native } from '../lib/bridge'
 import { assignDisplays } from './assign'
-import { doc, isLocked, edit, useDoc, fullJson } from './doc'
+import { doc, isLocked, edit, useDoc } from './doc'
 import { useLive } from './live'
 import { setUI, toast, ui, useUI } from './ui'
 import { startUpdate } from './update'
@@ -38,5 +38,5 @@ export async function startNative() {
   startUpdate()
   // 하루 한 번 자동 백업
   const day = new Date().toLocaleDateString('sv')
-  if (!isLocked() && localStorage.getItem('selah-backup') !== day) { native.storage.backup('자동', fullJson()).then(() => localStorage.setItem('selah-backup', day)).catch(() => {}) }
+  if (!isLocked() && localStorage.getItem('selah-backup') !== day) setTimeout(() => { native!.storage.autoBackup('자동').then(() => localStorage.setItem('selah-backup', day)).catch(() => {}) }, 20_000)
 }

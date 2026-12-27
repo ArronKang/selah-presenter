@@ -13,6 +13,7 @@ export interface NativeBridge {
     get(key: string): Promise<string | null>
     put(entries: Record<string, string | null>): Promise<void>
     backup(name: string, json: string): Promise<void>
+    autoBackup(name: string): Promise<void>
     listBackups(): Promise<{ file: string; name: string; at: number; size: number }[]>
     readBackup(file: string): Promise<string>
     folder(): Promise<string>

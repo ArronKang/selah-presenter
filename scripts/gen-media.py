@@ -1,4 +1,4 @@
-"""자체 제작 모션 배경(webm)·정지 배경(jpg)·기도 패드(mp3) 생성기. python3 scripts/gen-media.py <name>"""
+"""자체 제작 모션 배경(mp4)·정지 배경(jpg)·기도 패드(mp3) 생성기. python3 scripts/gen-media.py <name>"""
 import sys, subprocess, numpy as np
 from PIL import Image
 OUT='public/backgrounds/'
@@ -118,7 +118,7 @@ def run(name):
         im=STILL[name](); im+=np.random.RandomState(1).randn(1080,1920,1)*1.8
         I=Image.fromarray(np.clip(im,0,255).astype('uint8')); I.save(OUT+name+'.jpg',quality=88); I.resize((480,270),Image.LANCZOS).save(OUT+name+'.thumb.jpg',quality=82); return
     fn=S[name]
-    p=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pix_fmt','rgb24','-s',f'{W}x{H}','-r',str(FPS),'-i','-','-vf','scale=1920:1080:flags=lanczos','-c:v','libvpx-vp9','-b:v','0','-crf','34','-row-mt','1','-tile-columns','2','-cpu-used','5','-deadline','realtime','-pix_fmt','yuv420p',OUT+name+'.webm'],stdin=subprocess.PIPE)
+    p=subprocess.Popen(['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pix_fmt','rgb24','-s',f'{W}x{H}','-r',str(FPS),'-i','-','-vf','scale=1280:720:flags=lanczos','-c:v','libx264','-preset','slow','-tune','fastdecode','-crf','20','-profile:v','main','-g','48','-bf','0','-movflags','+faststart','-pix_fmt','yuv420p',OUT+name+'.mp4'],stdin=subprocess.PIPE)
     for i in range(N):
         im=np.clip(grain(fn(i),i),0,255).astype('uint8'); p.stdin.write(im.tobytes())
         if i==40: Image.fromarray(im).resize((480,270),Image.LANCZOS).save(OUT+name+'.thumb.jpg',quality=84)

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { I } from '../ui/icons'
 import { Btn, Check, Color, IB, Modal, Num, Range, Row, Sel, Txt, keyLabel, menuFrom, openMenu } from '../ui/base'
 import { edit, editPres, useDoc } from '../store/doc'
@@ -10,6 +10,8 @@ import { findSlide, flatten } from '../model/flow'
 import { VISUAL_LAYERS, type Look, type Packet } from '../model/types'
 import { L } from '../lib/i18n'
 import { match } from '../lib/hangul'
+import { cleanLyrics, inLyrics } from '../lib/songs'
+import { BulkSongs, FolderImport } from './Songs'
 import { Scaled, SlideView } from '../render/SlideView'
 import { Thumb } from '../ui/Thumb'
 import { TextControls } from './Editor'
@@ -29,40 +31,55 @@ function Prompt({ title, value, run }: { title: string; value: string; run: (v: 
   return <Modal title={title} width={380} foot={<><Btn onClick={closeModal}>{L('취소', 'Cancel')}</Btn><Btn primary disabled={!v.trim()} onClick={go}>{L('확인', 'OK')}</Btn></>}><input className="inp" data-focus autoFocus value={v} aria-label={title} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) go() }} /></Modal>
 }
 
-function NewPres() {
-  const d = useDoc((s) => s.doc), pl = curPlaylist()
-  const [name, setName] = useState(''), [text, setText] = useState(''), [lines, setLines] = useState(d.settings.linesPerSlide), [theme, setTheme] = useState(d.settings.defaultThemeId ?? d.themes[0].id), [lib, setLib] = useState(defaultLib()), [bg, setBg] = useState(''), [toPl, setToPl] = useState(!!pl)
+const findUrl = (t: string) => 'https://www.google.com/search?q=' + encodeURIComponent(t.trim() + ' 가사')
+function NewPres({ title = '', search }: { title?: string; search?: boolean }) {
+  const d = useDoc((s) => s.doc), pl = curPlaylist(), titleRef = useRef<HTMLInputElement>(null)
+  const [name, setName] = useState(title), [text, setText] = useState(''), [lines, setLines] = useState(d.settings.linesPerSlide), [theme, setTheme] = useState(d.settings.defaultThemeId ?? d.themes[0].id), [lib, setLib] = useState(defaultLib()), [bg, setBg] = useState(''), [toPl, setToPl] = useState(!!pl)
   const blocks = useMemo(() => parseLyrics(text, lines), [text, lines]), th = themeOf(theme)
   const prev = useMemo(() => blocks.flatMap((b, bi) => b.slides.map((t, i) => ({ s: applyTheme(slide([textEl(t)]), th), c: b.head[1], n: i ? '' : b.head[0], k: bi + '-' + i }))), [blocks, th])
-  const go = () => {
+  // 가사를 찾으러 다녀오면 복사한 글을 바로 붙인다. 저장은 '만들기'를 눌러야 된다.
+  const away = useRef<string | null>(null), cur = useRef(text); cur.current = text
+  const find = async () => { if (!name.trim()) return toast(L('제목을 먼저 적어 주세요', 'Enter a title first')); away.current = await navigator.clipboard.readText().catch(() => ''); if (native) native.openExternal(findUrl(name)); else window.open(findUrl(name)) }
+  useEffect(() => {
+    const f = async () => {
+      if (away.current === null || cur.current.trim()) return
+      const t = await navigator.clipboard.readText().catch(() => '')
+      if (!t.trim() || t === away.current || !t.trim().includes('\n')) return
+      away.current = null; setText(cleanLyrics(t)); toast(L('복사한 가사를 붙였습니다. 확인하고 만들기를 누르세요.', 'Pasted. Check it, then create.'), 'ok')
+    }
+    addEventListener('focus', f); return () => removeEventListener('focus', f)
+  }, [])
+  useEffect(() => { if (search) find() }, [])
+  const go = (more: boolean) => {
     const nm = uniqueName(name.trim() || blocks[0]?.slides[0]?.split('\n')[0]?.slice(0, 30) || L('새 프레젠테이션', 'New presentation'))
     const bl = blocks.length ? blocks : [{ head: ['1절', '#0e7dbc', 'A'] as [string, string, string], slides: [L('새 슬라이드', 'New slide')] }]
     const p = lyricsToPres(nm, lib, bl, theme, bg || null)
-    closeModal(); addPresentations([p], { toPlaylist: toPl }); toast(L(`"${nm}"을(를) 만들었습니다`, `Created "${nm}"`), 'ok')
+    addPresentations([p], { toPlaylist: toPl }); if (more) { setName(''); setText(''); away.current = null; titleRef.current?.focus() } else closeModal(); toast(L(`"${nm}"을(를) 만들었습니다`, `Created "${nm}"`), 'ok')
   }
-  return <Modal title={L('새 프레젠테이션', 'New Presentation')} width={920} height={620} foot={<>{pl && <Check on={toPl} set={setToPl}>{L(`"${pl.name}" 재생목록에도 넣기`, `Add to "${pl.name}"`)}</Check>}<span className="grow" /><Btn onClick={closeModal}>{L('취소', 'Cancel')}</Btn><Btn primary onClick={go}>{L('만들기', 'Create')}{prev.length ? ` (${prev.length}${L('장', '')})` : ''}</Btn></>}>
-    <div className="tl2" style={{ height: '100%', gridTemplateColumns: '1fr 1.08fr' }}><div style={{ display: 'flex', flexDirection: 'column', gap: 10, minHeight: 0 }}><input className="inp" data-focus autoFocus placeholder={L('제목', 'Title')} aria-label={L('제목', 'Title')} value={name} onChange={(e) => setName(e.target.value)} />
+  return <Modal title={L('새 프레젠테이션', 'New Presentation')} width={920} height={620} foot={<>{pl && <Check on={toPl} set={setToPl}>{L(`"${pl.name}" 재생목록에도 넣기`, `Add to "${pl.name}"`)}</Check>}<span className="grow" /><Btn onClick={closeModal}>{L('취소', 'Cancel')}</Btn><Btn disabled={!blocks.length} onClick={() => go(true)}>{L('만들고 다음 곡', 'Create & Next')}</Btn><Btn primary onClick={() => go(false)}>{L('만들기', 'Create')}{prev.length ? ` (${prev.length}${L('장', '')})` : ''}</Btn></>}>
+    <div className="tl2" style={{ height: '100%', gridTemplateColumns: '1fr 1.08fr' }}><div style={{ display: 'flex', flexDirection: 'column', gap: 10, minHeight: 0 }}><div style={{ display: 'flex', gap: 8 }}><input ref={titleRef} className="inp" style={{ flex: 1 }} data-focus autoFocus placeholder={L('제목', 'Title')} aria-label={L('제목', 'Title')} value={name} onChange={(e) => setName(e.target.value)} /><Btn title={L('인터넷에서 제목을 검색합니다. 가사를 복사하고 돌아오면 저절로 붙습니다.', 'Search the web, copy the lyrics and come back')} onClick={find}><I.search size={13} /> {L('가사 찾기', 'Find Lyrics')}</Btn></div>
       <textarea className="ta" style={{ flex: 1, resize: 'none', fontSize: 14 }} aria-label={L('가사', 'Lyrics')} value={text} onChange={(e) => setText(e.target.value)} placeholder={L('가사를 붙여 넣으세요.\n\n[1절]\n첫째 줄\n둘째 줄\n\n[후렴]\n…\n\n빈 줄마다 새 묶음이 되고, [1절]·[후렴]·[브릿지] 표시를 쓰면 그룹 이름과 색이 자동으로 붙습니다.', 'Paste lyrics.\n\n[Verse 1]\n…\n\n[Chorus]\n…')} />
       <div className="line" style={{ margin: 0 }}><span className="lb">{L('한 장에', 'Lines')}</span><Num title={L('줄 수', 'Lines')} v={lines} set={(v) => setLines(Math.round(v))} min={1} max={12} w={60} unit={L('줄', '')} /><Sel title={L('테마', 'Theme')} v={theme} set={setTheme} style={{ flex: 1 }} opts={d.themes.map((t) => ({ v: t.id, l: t.name }))} /></div>
       <div className="line" style={{ margin: 0 }}><Sel title={L('라이브러리', 'Library')} v={lib} set={setLib} style={{ flex: 1 }} opts={d.libraries.map((t) => ({ v: t.id, l: t.name }))} /><Sel title={L('배경', 'Background')} v={bg} set={setBg} style={{ flex: 1 }} opts={[{ v: '', l: L('배경 없음', 'No background') }, ...d.mediaPlaylists.flatMap((p) => p.mediaIds.filter((i) => d.media[i]).map((i) => ({ v: i, l: d.media[i].name, g: p.name })))]} /></div></div>
       <div style={{ overflow: 'auto', background: '#1a1a1c', borderRadius: 7, padding: 12, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 11, alignContent: 'start' }}>{prev.map((x) => <div key={x.k}><Thumb slide={x.s} w={205} /><div style={{ background: x.c, height: 18, fontSize: 11.5, padding: '1px 6px', fontWeight: 600 }}>{x.n}</div></div>)}{!prev.length && <p className="hint" style={{ gridColumn: '1/3', textAlign: 'center', paddingTop: 60 }}>{L('붙여 넣은 가사가 여기에 슬라이드로 보입니다.', 'Slides preview here.')}</p>}</div></div></Modal>
 }
 
+const names = new Intl.Collator('ko', { numeric: true })
 function Search({ add }: { add?: boolean }) {
-  const d = useDoc((s) => s.doc), [q, setQ] = useState(''), [i, setI] = useState(0), list = useRef<HTMLDivElement>(null), pl = curPlaylist()
+  const d = useDoc((s) => s.doc), [q0, setQ] = useState(''), q = useDeferredValue(q0), [i, setI] = useState(0), list = useRef<HTMLDivElement>(null), pl = curPlaylist()
   const r = useMemo(() => {
     const out: { p: (typeof d.presentations)[string]; hit: string; sid?: string; rank: number }[] = []
     for (const p of Object.values(d.presentations)) {
       if (match(p.name, q)) { out.push({ p, hit: flatten(p, null).map((f) => slideText(f.slide)).find(Boolean)?.replace(/\n/g, ' ') ?? '', rank: p.name.startsWith(q) ? 0 : 1 }); continue }
-      const f = q.length > 1 ? flatten(p, null).find((x) => match(slideText(x.slide), q)) : undefined
+      const f = q.length > 1 && inLyrics(p, q) ? flatten(p, null).find((x) => match(slideText(x.slide), q)) : undefined
       if (f) out.push({ p, hit: slideText(f.slide).replace(/\n/g, ' '), sid: f.slide.id, rank: 2 }); else if (q && match([p.song?.number, p.song?.author].join(' '), q)) out.push({ p, hit: [p.song?.number, p.song?.author].filter(Boolean).join(' · '), rank: 3 })
     }
-    return out.sort((a, b) => a.rank - b.rank || a.p.name.localeCompare(b.p.name, 'ko')).slice(0, 200)
+    return out.sort((a, b) => a.rank - b.rank || names.compare(a.p.name, b.p.name)).slice(0, 200)
   }, [q, d.presentations])
   const go = (x: (typeof r)[number] | undefined, toPl = !!add) => { if (!x) return; if (toPl && pl) { const it = presItem(x.p.id); addToPlaylist(pl.id, [it]); selectPres(x.p.id, it.id); toast(L(`"${x.p.name}"을(를) "${pl.name}"에 넣었습니다`, `Added to "${pl.name}"`), 'ok'); if (!add) closeModal() } else { closeModal(); openInLibrary(x.p.id); if (x.sid) setUI({ sel: [x.sid] }) } }
   useEffect(() => { setI(0) }, [q]); useEffect(() => { list.current?.children[i]?.scrollIntoView({ block: 'nearest' }) }, [i])
-  return <Modal title={add ? L(`"${pl?.name}"에 추가`, `Add to "${pl?.name}"`) : L('빠른 검색', 'Quick Search')} width={620} height={500} bare><div style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0 }}><div style={{ padding: 11, borderBottom: '1px solid #1d1d1f' }}><input className="inp" data-focus autoFocus style={{ height: 32, fontSize: 15 }} value={q} aria-label={L('검색어', 'Search')} placeholder={L('제목, 가사, 찬송가 번호, 초성(ㄴㄱㅇ)', 'Title, lyrics or number')} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.nativeEvent.isComposing) return; if (e.key === 'ArrowDown') { e.preventDefault(); setI(Math.min(r.length - 1, i + 1)) } if (e.key === 'ArrowUp') { e.preventDefault(); setI(Math.max(0, i - 1)) } if (e.key === 'Enter') go(r[i], !!add || e.shiftKey) }} /></div>
-    <div className="grow" style={{ overflow: 'auto' }} ref={list}>{r.map((x, n) => <button key={x.p.id} className={'sr' + (n === i ? ' on' : '')} onMouseMove={() => setI(n)} onClick={() => go(x)}><span className="tile lib" style={{ width: 22, height: 22 }}><I.logo size={15} /></span><span className="x"><b>{x.p.name}</b><small>{x.hit}</small></span><small style={{ color: n === i ? '#d4e5ff' : '#999' }}>{d.libraries.find((l) => l.id === x.p.libraryId)?.name}</small></button>)}{!r.length && <p className="hint" style={{ textAlign: 'center', padding: 40 }}>{L('찾는 곡이 없습니다.', 'No results.')}</p>}</div><div style={{ padding: '8px 13px', color: '#9d9d9d', fontSize: 12, background: '#303033' }}>{add ? L('Enter 추가 · 여러 곡을 이어서 넣을 수 있습니다', 'Enter to add') : L('Enter 열기 · Shift+Enter 재생목록에 추가', 'Enter to open · Shift+Enter to add to playlist')}</div></div></Modal>
+  return <Modal title={add ? L(`"${pl?.name}"에 추가`, `Add to "${pl?.name}"`) : L('빠른 검색', 'Quick Search')} width={620} height={500} bare><div style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0 }}><div style={{ padding: 11, borderBottom: '1px solid #1d1d1f' }}><input className="inp" data-focus autoFocus style={{ height: 32, fontSize: 15 }} value={q0} aria-label={L('검색어', 'Search')} placeholder={L('제목, 가사, 찬송가 번호, 초성(ㄴㄱㅇ)', 'Title, lyrics or number')} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.nativeEvent.isComposing) return; if (e.key === 'ArrowDown') { e.preventDefault(); setI(Math.min(r.length - 1, i + 1)) } if (e.key === 'ArrowUp') { e.preventDefault(); setI(Math.max(0, i - 1)) } if (e.key === 'Enter') go(r[i], !!add || e.shiftKey) }} /></div>
+    <div className="grow" style={{ overflow: 'auto' }} ref={list}>{r.map((x, n) => <button key={x.p.id} className={'sr' + (n === i ? ' on' : '')} onMouseMove={() => setI(n)} onClick={() => go(x)}><span className="tile lib" style={{ width: 22, height: 22 }}><I.logo size={15} /></span><span className="x"><b>{x.p.name}</b><small>{x.hit}</small></span><small style={{ color: n === i ? '#d4e5ff' : '#999' }}>{d.libraries.find((l) => l.id === x.p.libraryId)?.name}</small></button>)}{!r.length && <p className="hint" style={{ textAlign: 'center', padding: 40 }}>{L('찾는 곡이 없습니다.', 'No results.')}{q.trim() && <><br /><br /><Btn primary onClick={() => openModal('newPres', { title: q.trim(), search: true })}><I.search size={13} /> {L(`"${q.trim()}" 가사 찾기`, `Find lyrics for "${q.trim()}"`)}</Btn></>}</p>}</div><div style={{ padding: '8px 13px', color: '#9d9d9d', fontSize: 12, background: '#303033' }}>{add ? L('Enter 추가 · 여러 곡을 이어서 넣을 수 있습니다', 'Enter to add') : L('Enter 열기 · Shift+Enter 재생목록에 추가', 'Enter to open · Shift+Enter to add to playlist')}</div></div></Modal>
 }
 
 function Themes() {
@@ -141,7 +158,7 @@ export function Modals() {
   const p = m.props ?? {}
   switch (m.type) {
     case 'setup': return <Setup />
-    case 'confirm': return <Confirm {...p} />; case 'prompt': return <Prompt {...p} />; case 'newPres': return <NewPres />; case 'search': return <Search key={String(p.add)} {...p} />; case 'themes': return <Themes />; case 'looks': return <Looks />
+    case 'confirm': return <Confirm {...p} />; case 'prompt': return <Prompt {...p} />; case 'newPres': return <NewPres {...p} />; case 'bulk': return <BulkSongs />; case 'folder': return <FolderImport {...p} />; case 'search': return <Search key={String(p.add)} {...p} />; case 'themes': return <Themes />; case 'looks': return <Looks />
     case 'message': return <MessageModal {...p} />; case 'macro': return <MacroModal {...p} />; case 'presInfo': return <PresInfo {...p} />; case 'notes': return <Notes {...p} />; case 'mediaInfo': return <MediaInfo {...p} />; case 'export': return <Export {...p} />; case 'keys': return <KeysHelp />; case 'settings': return <SettingsModal key={p.tab} {...p} />
   }
   return null
