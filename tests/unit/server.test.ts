@@ -38,5 +38,5 @@ describe('파일 저장소', () => {
   })
   it('같은 미디어는 한 번만 복사한다', async () => { const s = new Store(path.join(dir, 'lib2')); await s.init(); const a = await s.importMedia(media), b = await s.importMedia(media); expect(a).toBe(b); writeFileSync(media, 'other-content'); const c = await s.importMedia(media); expect(c).not.toBe(a); expect(readFileSync(a, 'utf8')).toBe('0123456789') })
   it('백업은 30개까지', async () => { const s = new Store(path.join(dir, 'lib3')); await s.init(); for (let i = 0; i < 33; i++) writeFileSync(path.join(s.backups, `20200101-0000${String(i).padStart(2, '0')} 자동.json`), '{}'); await s.backup('수동', '{}'); expect(readdirSync(s.backups).length).toBe(30); expect((await s.listBackups())[0].name).toBe('수동') })
-  it('경로', () => { expect(inside('/a/b', '../c')).toBeNull(); expect(inside('/a/b', 'c/d')).toBe('/a/b/c/d'); expect(parseRange('bytes=-3', 10)).toEqual({ start: 7, end: 9 }); expect(parseRange('bytes=20-', 10)).toBe('bad') })
+  it('경로', () => { expect(inside(path.resolve('/a/b'), '../c')).toBeNull(); expect(inside(path.resolve('/a/b'), 'c/d')).toBe(path.resolve('/a/b/c/d')); expect(parseRange('bytes=-3', 10)).toEqual({ start: 7, end: 9 }); expect(parseRange('bytes=20-', 10)).toBe('bad') })
 })
