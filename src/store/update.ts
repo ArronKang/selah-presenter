@@ -11,7 +11,7 @@ function tell() {
   const u = ui().update
   if (!u || live() || (u.state !== 'ready' && !(u.state === 'available' && native?.platform === 'darwin')) || told === u.version) return
   told = u.version
-  toast(L(`새 버전 ${u.version}이 준비됐습니다. 상태 버튼에서 업데이트하세요.`, `Version ${u.version} is ready. Open Status to update.`), 'ok')
+  toast(L(`새 버전(${u.version})이 준비됐습니다. 상태 버튼에서 업데이트하세요.`, `Version ${u.version} is ready. Open Status to update.`), 'ok')
 }
 export async function startUpdate() {
   if (!native) return
