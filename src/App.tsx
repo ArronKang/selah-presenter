@@ -14,6 +14,7 @@ import { BibleView } from './views/BibleView'
 import { Popovers } from './views/Popovers'
 import { Modals } from './views/Modals'
 import { Guard, MenuHost, Toasts } from './ui/base'
+import { useGeneral } from './store/mode'
 import { ScreenBox } from './render/OutputView'
 import { I } from './ui/icons'
 import { L } from './lib/i18n'
@@ -30,10 +31,11 @@ function FloatOutput({ kind }: { kind: 'audience' | 'stage' }) {
 }
 
 export function App() {
+  const g = useGeneral()
   const mode = useUI((s) => s.mode), media = useUI((s) => s.mediaOpen), modal = useUI((s) => s.modal?.type), lang = useDoc((s) => s.doc.settings.lang)
   useEffect(() => { addEventListener('keydown', onKey); return () => removeEventListener('keydown', onKey) }, [])
   useEffect(() => { const f = (e: Event) => e.preventDefault(); addEventListener('dragover', f); addEventListener('drop', f); const c = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest('input,textarea,[contenteditable]')) e.preventDefault() }; addEventListener('contextmenu', c); return () => { removeEventListener('dragover', f); removeEventListener('drop', f); removeEventListener('contextmenu', c) } }, [])
-  return <div className={'app' + (isMac && isElectron ? ' mac' : '')} key={lang}><TitleBar /><Toolbar />
+  return <div className={'app' + (isMac && isElectron ? ' mac' : '') + (g ? ' gen' : '')} key={lang}><TitleBar /><Toolbar />
     {mode === 'edit' ? <div className="body"><Guard id={mode}><Editor /></Guard></div> : <div className="body"><div className="lc"><Guard id={mode}>{mode === 'bible' ? <BibleView /> : <div className="lct"><Sidebar />{mode === 'reflow' ? <Reflow /> : <SlideGrid />}</div>}</Guard>{media && mode !== 'bible' && <MediaBin />}</div><Right /></div>}
     {!isElectron && <><FloatOutput kind="audience" /><FloatOutput kind="stage" /></>}<Guard><Popovers /></Guard><Guard key={'m' + modal}><Modals /></Guard><MenuHost /><Toasts /></div>
 }

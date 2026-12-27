@@ -9,6 +9,7 @@ import { addAction, addMedia, addPresentations } from '../store/ops'
 import { importFiles } from '../lib/media'
 import { uid } from '../model/make'
 import type { MediaItem } from '../model/types'
+import { useGeneral } from '../store/mode'
 import { L } from '../lib/i18n'
 import { ms } from '../lib/time'
 import { match } from '../lib/hangul'
@@ -67,6 +68,7 @@ function Inputs() {
 }
 
 export function MediaBin() {
+  const g = useGeneral()
   const h = useUI((s) => s.mediaH), lw = useUI((s) => s.leftW), cur = useUI((s) => s.mediaPl), size = useUI((s) => s.mediaThumb), editing = useUI((s) => s.editing)
   const d = useDoc((s) => s.doc), live = useLive((s) => s.media?.media.id), annLive = useLive((s) => s.annMedia?.media.id)
   const [q, setQ] = useState(''), [view, setView] = useState<'grid' | 'list'>('grid'), [side, setSide] = useState(true), [sel, setSel] = useState<string[]>([]), [over, setOver] = useState(false)
@@ -87,7 +89,7 @@ export function MediaBin() {
           view === 'grid' ? <div className="mgrid" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${size}px, 1fr))` }}>{items.map((m, i) => <div key={m.id} role="button" aria-label={m.name} data-media={m.id} className={'mi' + (live === m.id || annLive === m.id ? ' live' : sel.includes(m.id) ? ' sel' : '')} onClick={(e) => click(e, m)} onContextMenu={(e) => ctx(e, m)} {...dnd(m)}><div className="pic" style={m.kind === 'color' ? { background: m.src } : undefined}>{thumbUrl(m) && <img src={thumbUrl(m)} loading="lazy" draggable={false} alt="" />}</div><div className="cap"><span>{i + 1} {ren(m)}</span>{m.kind === 'video' && m.loop && <I.loop size={12} />}</div></div>)}</div>
             : <div className="grow" style={{ overflow: 'auto' }}>{items.map((m) => <div key={m.id} data-media={m.id} className={'mrow' + (live === m.id ? ' live' : sel.includes(m.id) ? ' sel' : '')} onClick={(e) => click(e, m)} onContextMenu={(e) => ctx(e, m)} {...dnd(m)}>{m.kind === 'video' ? <I.cam size={14} /> : <I.media size={14} />}<span className="n">{ren(m)}</span><span className="d">{m.w ? `${m.w}×${m.h}` : ''}</span><span className="d" style={{ width: 44, textAlign: 'right' }}>{m.duration ? ms(m.duration) : ''}</span></div>)}</div>}
         {over && <div className="dropv">{L('놓으면 미디어로 가져옵니다', 'Drop to import media')}</div>}
-        <div className="bb"><IB title={L('미디어 추가', 'Add media')} onClick={(e) => menuFrom(e, binMenu('mediaPlaylists', MEDIA_ACCEPT))}><I.plus size={16} /></IB><i className="vs" /><TransBar kind="mediaTransition" /><span className="grow" /><label className="flt" style={{ maxWidth: 240 }}><I.filter size={14} /><input placeholder={L('필터', 'Filter')} aria-label={L('미디어 필터', 'Filter media')} value={q} onChange={(e) => setQ(e.target.value)} /></label><span className="grow" />
+        <div className="bb"><IB title={L('미디어 추가', 'Add media')} onClick={(e) => menuFrom(e, binMenu('mediaPlaylists', MEDIA_ACCEPT))}><I.plus size={16} /></IB><i className="vs" />{!g && <TransBar kind="mediaTransition" />}<span className="grow" /><label className="flt" style={{ maxWidth: 240 }}><I.filter size={14} /><input placeholder={L('필터', 'Filter')} aria-label={L('미디어 필터', 'Filter media')} value={q} onChange={(e) => setQ(e.target.value)} /></label><span className="grow" />
           <IB on={view === 'grid'} title={L('격자', 'Grid')} onClick={() => setView('grid')}><I.grid size={16} /></IB><IB on={view === 'list'} title={L('목록', 'List')} onClick={() => setView('list')}><I.rows size={16} /></IB><Range title={L('크기', 'Size')} v={size} set={(v) => setUI({ mediaThumb: v })} min={90} max={320} step={2} w={82} /></div>
       </div>
     </div></>

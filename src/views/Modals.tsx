@@ -13,6 +13,8 @@ import { match } from '../lib/hangul'
 import { Scaled, SlideView } from '../render/SlideView'
 import { Thumb } from '../ui/Thumb'
 import { TextControls } from './Editor'
+import { Setup } from './Setup'
+import { useGeneral } from '../store/mode'
 import { SettingsModal, KEY_NAMES } from './Settings'
 import { actionMenu, actionText } from './SlideGrid'
 import { native } from '../lib/bridge'
@@ -130,13 +132,15 @@ function Export({ kind, ids }: { kind: 'bundle' | 'images'; ids?: string[] }) {
   return <Modal title={kind === 'bundle' ? L('묶음 파일로 내보내기', 'Export as Bundle') : L('이미지로 내보내기', 'Export as Images')} width={480} height={480} foot={<><span className="grow lb">{busy || L(`${sel.length}개 선택`, `${sel.length} selected`)}</span><Btn onClick={closeModal}>{L('취소', 'Cancel')}</Btn><Btn primary disabled={!sel.length || !!busy} onClick={go}>{L('내보내기…', 'Export…')}</Btn></>}><input className="inp" placeholder={L('필터', 'Filter')} aria-label={L('필터', 'Filter')} value={q} onChange={(e) => setQ(e.target.value)} style={{ marginBottom: 10 }} />{Object.values(d.presentations).filter((p) => match(p.name, q)).sort((a, b) => a.name.localeCompare(b.name, 'ko')).map((p) => <div key={p.id} style={{ padding: '4px 2px' }}><Check on={sel.includes(p.id)} set={(v) => setSel(v ? [...sel, p.id] : sel.filter((x) => x !== p.id))}>{p.name}</Check></div>)}</Modal>
 }
 function KeysHelp() {
-  const k = useDoc((s) => s.doc.settings.keys)
+  const k = useDoc((s) => s.doc.settings.keys), g = useGeneral()
+  if (g) return <Modal title={L('단축키', 'Keyboard Shortcuts')} width={560} foot={<Btn primary onClick={closeModal}>{L('닫기', 'Close')}</Btn>}><div className="kbd-t">{([['F5', '쇼: 처음부터', 'Start from beginning'], ['Shift+F5', '쇼: 현재 슬라이드부터', 'Start from current'], ['Escape', '쇼 끝내기', 'End show'], ['Space', '다음 슬라이드', 'Next slide'], ['ArrowLeft', '이전 슬라이드', 'Previous slide'], ['.', '화면 검게 / 되돌리기', 'Black screen'], ['F1', '화면 모두 지우기', 'Clear all'], ['Mod+N', '새로 만들기', 'New'], ['Mod+B', '성경', 'Bible'], ['Mod+F', '찾기', 'Find'], ['Mod+Z', '실행 취소', 'Undo'], ['Mod+D', '복제', 'Duplicate'], ['Mod+S', '저장', 'Save']] as const).map(([x, a, b]) => <div key={x}><span>{L(a, b)}</span><kbd>{x === 'Escape' ? 'Esc' : keyLabel(x)}</kbd></div>)}</div></Modal>
   return <Modal title={L('단축키', 'Keyboard Shortcuts')} width={640} foot={<><Btn onClick={() => openModal('settings', { tab: 'keys' })}>{L('바꾸기…', 'Customize…')}</Btn><Btn primary onClick={closeModal}>{L('닫기', 'Close')}</Btn></>}><div className="kbd-t">{KEY_NAMES.filter(([x]) => k[x]).map(([x, a, b]) => <div key={x}><span>{L(a, b)}</span><kbd>{keyLabel(k[x])}</kbd></div>)}<div><span>{L('그룹으로 이동', 'Jump to group')}</span><kbd>A · S · C · B …</kbd></div><div><span>{L('여러 장 선택', 'Multi-select')}</span><kbd>{keyLabel('Mod')}+{L('클릭', 'click')}</kbd></div></div></Modal>
 }
 export function Modals() {
   const m = useUI((s) => s.modal); if (!m) return null
   const p = m.props ?? {}
   switch (m.type) {
+    case 'setup': return <Setup />
     case 'confirm': return <Confirm {...p} />; case 'prompt': return <Prompt {...p} />; case 'newPres': return <NewPres />; case 'search': return <Search key={String(p.add)} {...p} />; case 'themes': return <Themes />; case 'looks': return <Looks />
     case 'message': return <MessageModal {...p} />; case 'macro': return <MacroModal {...p} />; case 'presInfo': return <PresInfo {...p} />; case 'notes': return <Notes {...p} />; case 'mediaInfo': return <MediaInfo {...p} />; case 'export': return <Export {...p} />; case 'keys': return <KeysHelp />; case 'settings': return <SettingsModal key={p.tab} {...p} />
   }

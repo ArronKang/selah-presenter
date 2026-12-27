@@ -17,21 +17,31 @@ import { ScreenBox } from '../render/OutputView'
 import { NetLinks } from './Popovers'
 import { TR } from './SlideGrid'
 import { BUILTIN } from '../lib/bible'
+import { DisplayPick } from './Setup'
+import { setUiMode, useGeneral } from '../store/mode'
 import { importBible, removeBible, userBibles } from './BibleView'
 
 const put = (fn: (s: S) => void) => edit('', (d) => fn(d.settings), { undo: false })
 const TABS: [string, IconName, string, string][] = [['general', 'gear', '일반', 'General'], ['screens', 'monitor', '화면', 'Screens'], ['audio', 'vol', '오디오', 'Audio'], ['network', 'live', '네트워크', 'Network'], ['bible', 'bible', '성경', 'Bible'], ['import', 'import', '가져오기', 'Import'], ['groups', 'layers', '그룹', 'Groups'], ['labels', 'star', '슬라이드 라벨', 'Slide Labels'], ['keys', 'macro', '단축키', 'Key Mappings'], ['data', 'folder', '백업과 복원', 'Backup'], ['update', 'import', '업데이트', 'Updates']]
 
+/** 일반 모드에서 보이는 설정 */
+const EASY = ['general', 'screens', 'audio', 'bible', 'data', 'update']
+
 function General() {
+  const g = useGeneral()
   const s = useDoc((x) => x.doc.settings), T = (k: 'slideTransition' | 'mediaTransition') => <><Sel title={L('종류', 'Type')} v={s[k].type} set={(v) => put((x) => { x[k] = { type: v as any, ms: v === 'cut' ? 0 : x[k].ms || 500 } })} opts={TR.map(([v, a, b]) => ({ v, l: L(a, b) }))} />{s[k].type !== 'cut' && <Num title={L('시간', 'Duration')} v={s[k].ms / 1000} set={(v) => put((x) => { x[k].ms = v * 1000 })} min={0.1} max={10} step={0.1} unit={L('초', 's')} />}</>
   return <><h3>{L('일반', 'General')}</h3><Row label={L('교회 이름', 'Church name')}><Txt v={s.churchName} placeholder={L('제목 줄과 리모컨에 표시됩니다', 'Shown in title bar and remote')} commit={(v) => put((x) => { x.churchName = v })} /></Row>
+    <Row label={L('사용 모드', 'Mode')} top hint={g ? L('꼭 필요한 기능만 보여 줍니다. PPT처럼 F5로 쇼를 시작합니다.', 'Shows just the essentials. Press F5 to start the show.') : L('스테이지, 룩, 매크로 등 모든 기능을 보여 줍니다.', 'Shows every feature.')}><Seg v={s.uiMode} set={setUiMode} opts={[{ v: 'general', l: L('일반', 'General') }, { v: 'expert', l: L('전문가', 'Expert') }]} /><Btn className="sm" onClick={() => openModal('setup')}>{L('처음 설정 다시 하기…', 'Setup Guide…')}</Btn></Row>
     <Row label={L('화면 언어', 'Language')}><Seg v={s.lang} set={(v) => { put((x) => { x.lang = v }); setTimeout(() => location.reload(), 900) }} opts={[{ v: 'ko', l: '한국어' }, { v: 'en', l: 'English' }]} /></Row>
-    <Row label={L('슬라이드 전환', 'Slide transition')}>{T('slideTransition')}</Row><Row label={L('미디어 전환', 'Media transition')}>{T('mediaTransition')}</Row>
+    <Row label={L('슬라이드 전환', 'Slide transition')}>{T('slideTransition')}</Row>{!g && <Row label={L('미디어 전환', 'Media transition')}>{T('mediaTransition')}</Row>}
     <Row label={L('새 슬라이드', 'New slides')} top hint={L('가사를 붙여 넣거나 파일을 가져올 때 쓰는 기본값입니다.', 'Defaults for new and imported text.')}><Sel title={L('기본 테마', 'Default theme')} v={s.defaultThemeId ?? ''} set={(v) => put((x) => { x.defaultThemeId = v })} opts={doc().themes.map((t) => ({ v: t.id, l: t.name }))} /><Num title={L('줄 수', 'Lines')} v={s.linesPerSlide} set={(v) => put((x) => { x.linesPerSlide = Math.round(v) })} min={1} max={12} unit={L('줄씩', 'lines')} w={76} /></Row>
     <Row label={L('진행', 'Flow')} top><Check on={s.nextItemOnEnd} set={(v) => put((x) => { x.nextItemOnEnd = v })}>{L('마지막 슬라이드 다음에 다음 항목으로 넘어가기', 'Continue to next item')}</Check><Check on={s.hideCursor} set={(v) => put((x) => { x.hideCursor = v })}>{L('출력 화면에서 마우스 커서 숨기기', 'Hide cursor on outputs')}</Check><Check on={s.keepAwake} set={(v) => put((x) => { x.keepAwake = v })}>{L('송출 중 화면 보호기·절전 막기', 'Prevent sleep while live')}</Check></Row></>
 }
 
 function Screens() {
+  return useGeneral() ? <><h3>{L('자막 화면', 'Output Screen')}</h3><DisplayPick /><p className="hint" style={{ marginTop: 14 }}>{L('해상도, 스테이지 화면, 여러 화면 구성은 전문가 모드에서 바꿀 수 있습니다.', 'Resolution, stage and multi-screen setups are in Expert mode.')}</p></> : <AllScreens />
+}
+function AllScreens() {
   const d = useDoc((s) => s.doc), disp = useUI((s) => s.displays), packet = usePacketStore((s) => s.packet), lv = useLive(), [sel, setSel] = useState(d.screens[0]?.id), s = d.screens.find((x) => x.id === sel) ?? d.screens[0]
   const set = (p: Partial<ScreenDef>) => edit('', (x) => { Object.assign(x.screens.find((y) => y.id === s.id)!, p) }, { undo: false })
   const asg = assignDisplays(d.screens, disp, { audience: true, stage: true })
@@ -41,7 +51,7 @@ function Screens() {
   const custom = !['1920x1080', '1280x720', '3840x2160', '1024x768', '1080x1920'].includes(`${s.w}x${s.h}`)
   return <><h3 style={{ display: 'flex', alignItems: 'center' }}><span className="grow">{L('화면 구성', 'Configure Screens')}</span><Btn onClick={identifyScreens}>{L('화면 번호 표시', 'Identify')}</Btn></h3>
     {disp.length ? <div className="dmap" data-dmap>{disp.map((m) => { const on = asg.filter((a) => a.displayId === m.id).map((a) => d.screens.find((x) => x.id === a.screenId)!); return <div key={m.id} className={on[0] ? (on[0].kind === 'stage' ? 'stg' : 'out') : ''} style={{ left: 12 + (m.x - minX) * k + (560 - W * k) / 2, top: 12 + (m.y - minY) * k, width: m.w * k - 4, height: m.h * k - 4 }}><b>{m.primary && !on[0] ? L('조작 화면', 'Operator') : on.map((x) => x.name).join(', ') || L('사용 안 함', 'Unused')}</b><span>{m.name}<br />{m.w * m.scale}×{m.h * m.scale}</span></div> })}</div>
-      : <p className="hint" style={{ marginBottom: 14 }}>{L('체험판에서는 모니터 배정 대신 앱 안의 작은 창으로 출력 화면을 보여 줍니다. 설치형 앱에서는 연결된 모니터가 여기에 나타납니다.', 'The demo shows outputs in a floating window. The desktop app lists displays here.')}</p>}
+      : <p className="hint" style={{ marginBottom: 14 }}>{L('연결된 모니터를 찾지 못했습니다.', 'No displays found.')}</p>}
     <div className="scl">{d.screens.map((x) => <button key={x.id} className={'scr-c' + (x.id === s.id ? ' on' : '')} data-screen={x.id} onClick={() => setSel(x.id)}><div className={'mon' + (x.bg === 'transparent' ? ' ckb' : '')}>{packet && <ScreenBox packet={packet} screen={x} w={146} h={82} black={false} />}</div><b>{x.name}</b><small>{x.kind === 'audience' ? L('청중', 'Audience') : L('스테이지', 'Stage')} · {where(x)}</small></button>)}</div>
     <div style={{ display: 'flex', gap: 8, marginBottom: 18 }}><Btn onClick={() => add('audience')}><I.plus size={12} />{L('청중 화면', 'Audience Screen')}</Btn><Btn onClick={() => add('stage')}><I.plus size={12} />{L('스테이지 화면', 'Stage Screen')}</Btn><span className="grow" /><Btn danger disabled={d.screens.filter((x) => x.kind === 'audience').length < 2 && s.kind === 'audience'} onClick={() => { edit('', (x) => { x.screens = x.screens.filter((y) => y.id !== s.id) }, { undo: false }); setSel(d.screens.find((x) => x.id !== s.id)?.id ?? "") }}>{L('이 화면 삭제', 'Delete Screen')}</Btn></div>
     <Row label={L('이름', 'Name')}><Txt v={s.name} commit={(v) => v.trim() && set({ name: v.trim() })} /></Row>
@@ -109,6 +119,6 @@ function Update() {
     {!mac && u.state !== 'off' && <><h3 style={{ marginTop: 22 }}>{L('이전 버전으로 되돌리기', 'Go Back to an Earlier Version')}</h3><p className="hint">{L('업데이트한 뒤 문제가 생겼을 때 씁니다. 되돌리면 그다음 새 버전이 나올 때까지 자동 업데이트를 쉽니다.', 'Use this if an update causes trouble. Automatic updates pause until a newer version appears.')}</p>{err && <p style={{ color: '#ff8a80' }}>{err}</p>}{!old ? <Btn onClick={list}>{L('이전 버전 보기', 'Show Earlier Versions')}</Btn> : !old.length ? <p className="hint">{L('되돌릴 수 있는 이전 버전이 없습니다.', 'No earlier versions.')}</p> : <table className="tab"><tbody>{old.map((r) => <tr key={r.version}><td><b>{r.version}</b></td><td>{new Date(r.at).toLocaleDateString('ko-KR')}</td><td style={{ width: 90 }}><Btn className="sm" disabled={busy} onClick={() => native!.update.rollback(r.version)}>{L('받기', 'Get')}</Btn></td></tr>)}</tbody></table>}</>}</>
 }
 export function SettingsModal({ tab: t0 }: { tab?: string }) {
-  const [tab, setTab] = useState(t0 ?? 'general')
-  return <Modal title={L('설정', 'Settings')} width={860} height={640} bare><nav className="set-n">{TABS.map(([k, ic, a, b]) => { const Ic = I[ic]; return <button key={k} data-set={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}><Ic size={15} />{L(a, b)}</button> })}</nav><div className="set-b" key={tab}>{tab === 'general' ? <General /> : tab === 'screens' ? <Screens /> : tab === 'audio' ? <Audio /> : tab === 'network' ? <Network /> : tab === 'bible' ? <BibleTab /> : tab === 'import' ? <ImportTab /> : tab === 'groups' || tab === 'labels' ? <Defs kind={tab} /> : tab === 'keys' ? <Keys /> : tab === 'update' ? <Update /> : <Data />}</div></Modal>
+  const [tab, setTab] = useState(t0 ?? 'general'), g = useGeneral(), tabs = g ? TABS.filter(([k]) => EASY.includes(k) || k === tab) : TABS
+  return <Modal title={L('설정', 'Settings')} width={860} height={640} bare><nav className="set-n">{tabs.map(([k, ic, a, b]) => { const Ic = I[ic]; return <button key={k} data-set={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}><Ic size={15} />{L(a, b)}</button> })}</nav><div className="set-b" key={tab}>{tab === 'general' ? <General /> : tab === 'screens' ? <Screens /> : tab === 'audio' ? <Audio /> : tab === 'network' ? <Network /> : tab === 'bible' ? <BibleTab /> : tab === 'import' ? <ImportTab /> : tab === 'groups' || tab === 'labels' ? <Defs kind={tab} /> : tab === 'keys' ? <Keys /> : tab === 'update' ? <Update /> : <Data />}</div></Modal>
 }

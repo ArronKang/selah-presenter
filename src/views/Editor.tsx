@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPE } from 'react'
 import { I } from '../ui/icons'
-import { Btn, Check, Color, IB, InlineEdit, Num, Range, Row, Sel, Seg, curDrag, half, menuFrom, openMenu, startDrag, useSize, type MenuItem } from '../ui/base'
+import { Btn, Check, Color, IB, InlineEdit, Num, Range, Row, Sel, Seg, curDrag, half, menuFrom, openMenu, openPopover, startDrag, useSize, type MenuItem } from '../ui/base'
 import { doc, edit, editPres, undo, redo, useDoc } from '../store/doc'
 import { setUI, ui, useUI, type EditTarget, openModal, toast } from '../store/ui'
 import { usePacketStore } from '../store/live'
-import { chooseFiles, setMode } from '../store/commands'
+import { COMMANDS, chooseFiles, clipboardSize, setMode } from '../store/commands'
 import { addMedia, deleteSlides, editSlides, insertSlides, moveSlides, newSlide, applyThemeTo } from '../store/ops'
-import { findSlide, flatten } from '../model/flow'
+import { findSlide, flatten, mediaBefore } from '../model/flow'
 import { applyTheme, cloneEl, cloneSlide, el, shiftMarks, slide as mkSlide, textEl, textStyle, uid } from '../model/make'
 import type { Doc, El, LinkType, Mark, Slide, TextStyle, Transition } from '../model/types'
 import { SH, SW } from '../model/types'
@@ -17,6 +17,7 @@ import { Thumb, thumbUrl } from '../ui/Thumb'
 import { importFiles } from '../lib/media'
 import { fontList } from '../lib/fonts'
 import { TR, actionMenu, actionText } from './SlideGrid'
+import { addSlide, general, useGeneral } from '../store/mode'
 
 /* ───── 편집 대상 추상화: 슬라이드·테마·소품·스테이지·메시지 ───── */
 type Canvas = { els: El[]; bg?: string | null }
@@ -188,7 +189,10 @@ export function TextControls({ ts, set, compact }: { ts: TextStyle; set: (p: Par
   </>
 }
 
-function Inspector({ t, c, sel, setSel, editing, setEditing, change, range }: { t: EditTarget; c: Canvas; sel: string[]; setSel: (s: string[]) => void; editing: string | null; setEditing: (s: string | null) => void; change: (l: string, fn: (c: Canvas) => void, tag?: string) => void; range: [number, number] }) {
+function Inspector({ t, c, sel: sel0, setSel, editing, setEditing, change, range }: { t: EditTarget; c: Canvas; sel: string[]; setSel: (s: string[]) => void; editing: string | null; setEditing: (s: string | null) => void; change: (l: string, fn: (c: Canvas) => void, tag?: string) => void; range: [number, number] }) {
+  const g = useGeneral()
+  // 일반 모드에서는 아무것도 고르지 않아도 본문 글자를 바로 바꿀 수 있다
+  const pick0 = c.els.filter((e) => sel0.includes(e.id)), main = g && !pick0.length ? c.els.find((e) => e.ts && !e.link && (e.role ?? 'main') === 'main') : undefined, sel = main ? [main.id] : sel0
   const s = c.els.filter((e) => sel.includes(e.id)), q = s[0], d = useDoc((x) => x.doc)
   const [tab, setTab] = useState<'text' | 'shape' | 'slide' | 'list'>('slide'), prev = useRef('')
   useEffect(() => { const k = q ? q.id : ''; if (k !== prev.current) { prev.current = k; if (q && (tab === 'slide' || (tab === 'text' && q.type !== 'text') || (tab === 'shape' && q.type === 'text'))) setTab(q.type === 'text' ? 'text' : 'shape'); if (!q && tab !== 'list') setTab('slide') } }, [q?.id])
@@ -211,6 +215,7 @@ function Inspector({ t, c, sel, setSel, editing, setEditing, change, range }: { 
   const setS = (label: string, fn: (x: Slide) => void, tag?: string) => t.type === 'slide' && editSlides(label, t.presId, [t.slideId], fn, tag)
   const media = sl?.actions.find((a) => a.type === 'media'), mi = media?.type === 'media' ? d.media[media.mediaId] : undefined
   const isStage = t.type === 'stage'
+  if (g) return <EasyPanel t={t} q={q} sel={sel} set={setTs} all={all} notes={sl ? sl.notes ?? '' : null} picked={!!pick0.length} />
   return <div className="insp"><div className="tabs">{([['shape', '모양', 'Shape'], ['text', '글자', 'Text'], ['slide', '슬라이드', 'Slide'], ['list', '요소', 'Items']] as const).map(([k, a, b]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{L(a, b)}</button>)}</div>
     <div className="bd">
       {(tab === 'shape' || tab === 'text') && !q && <p className="hint" style={{ textAlign: 'center', paddingTop: 30 }}>{L('캔버스에서 요소를 선택하세요.', 'Select an item on the canvas.')}</p>}
@@ -237,6 +242,29 @@ function Inspector({ t, c, sel, setSel, editing, setEditing, change, range }: { 
       {tab === 'list' && <div className="sec" style={{ border: 0 }}>{[...c.els].reverse().map((e) => <LayerRow key={e.id} e={e} on={sel.includes(e.id)} pick={(m) => setSel(m ? [...sel, e.id] : [e.id])} t={t} edit={() => { setSel([e.id]); if (e.type === 'text') setEditing(e.id) }} />)}{!c.els.length && <p className="hint">{L('요소가 없습니다.', 'No items.')}</p>}</div>}
     </div></div>
 }
+/** 일반 모드의 속성 패널: 탭으로 나누지 않고 고른 것에 맞는 것만 보여 준다 */
+const SIZES = [32, 40, 48, 56, 64, 72, 80, 88, 96, 110, 130, 150, 180]
+function EasyPanel({ t, q, sel, set, all, notes, picked }: { picked: boolean; t: EditTarget; q?: El; sel: string[]; set: (p: Partial<TextStyle>) => void; all: (label: string, p: Partial<El>, tag?: string) => void; notes: string | null }) {
+  const [fonts, setFonts] = useState<{ v: string; l: string; g?: string }[]>([]), ts = q?.ts
+  useEffect(() => { fontList().then(setFonts) }, [])
+  const every = () => { if (t.type !== 'slide' || !ts) return; editPres(L('글자 모양 모두 적용', 'Apply style to all'), t.presId, (p) => p.groups.forEach((x) => x.slides.forEach((s) => s.els.forEach((e) => { if (e.ts && !e.link && (e.role ?? 'main') === (q!.role ?? 'main')) { e.ts = structuredClone(ts); Object.assign(e, { x: q!.x, y: q!.y, w: q!.w, h: q!.h }) } })))); toast(L('이 곡의 모든 슬라이드에 같은 글자 모양을 입혔습니다', 'Applied to every slide'), 'ok') }
+  const tog = (on: boolean, label: string, f: () => void) => <Btn className={'sm' + (on ? ' tog' : '')} aria-pressed={on} onClick={f}>{label}</Btn>
+  return <div className="insp easy" data-easy><div className="bd">
+    {ts && <div className="sec"><h5>{L('글자', 'Text')}</h5><div className="fg"><Sel title={L('글꼴', 'Font')} v={ts.font} set={(v) => set({ font: v })} opts={fonts.some((f) => f.v === ts.font) ? fonts : [{ v: ts.font, l: ts.font }, ...fonts]} style={{ flex: 1 }} /></div>
+      <div className="fg"><span className="lb grow">{L('크기', 'Size')}</span><Btn className="sm" title={L('글자 작게', 'Smaller')} onClick={() => set({ size: [...SIZES].reverse().find((x) => x < ts.size) ?? Math.max(8, ts.size - 4) })}>{L('작게', 'A−')}</Btn><Num title={L('글자 크기', 'Size')} v={ts.size} set={(v) => set({ size: v })} min={8} max={600} w={52} /><Btn className="sm" title={L('글자 크게', 'Larger')} onClick={() => set({ size: SIZES.find((x) => x > ts.size) ?? ts.size + 20 })}>{L('크게', 'A+')}</Btn></div>
+      <div className="fg"><span className="lb grow">{L('색', 'Color')}</span><Color v={ts.color} set={(v) => set({ color: v })} title={L('글자 색', 'Text color')} /></div>
+      <div className="fg">{tog(ts.weight >= 700, L('굵게', 'Bold'), () => set({ weight: ts.weight >= 700 ? 400 : 700 }))}{tog(!!ts.italic, L('기울임', 'Italic'), () => set({ italic: !ts.italic }))}{tog(!!ts.underline, L('밑줄', 'Underline'), () => set({ underline: !ts.underline }))}</div>
+      <div className="fg">{tog(ts.shadow.on, L('그림자', 'Shadow'), () => set({ shadow: { ...ts.shadow, on: !ts.shadow.on } }))}{tog(ts.stroke > 0, L('외곽선', 'Outline'), () => set({ stroke: ts.stroke > 0 ? 0 : 6 }))}</div>
+      <div className="fg" style={{ justifyContent: 'space-between' }}><Seg v={ts.align} set={(v) => set({ align: v })} opts={[{ v: 'left', l: <I.alL size={14} />, t: L('왼쪽', 'Left') }, { v: 'center', l: <I.alC size={14} />, t: L('가운데', 'Center') }, { v: 'right', l: <I.alR size={14} />, t: L('오른쪽', 'Right') }]} /><Seg v={ts.valign} set={(v) => set({ valign: v })} opts={[{ v: 'top', l: <I.vT size={14} />, t: L('위', 'Top') }, { v: 'middle', l: <I.vM size={14} />, t: L('중간', 'Middle') }, { v: 'bottom', l: <I.vB size={14} />, t: L('아래', 'Bottom') }]} /></div>
+      {t.type === 'slide' && <Btn style={{ width: '100%', marginTop: 4 }} onClick={every}>{L('이 모양을 곡 전체에 적용', 'Apply to All Slides')}</Btn>}</div>}
+    {q && !ts && <div className="sec"><h5>{q.type === 'image' ? L('그림', 'Image') : L('도형', 'Shape')}</h5>{q.type !== 'image' && <div className="fg"><span className="lb grow">{L('색', 'Color')}</span><Color v={q.color} set={(v) => all(L('색', 'Color'), { color: v, fill: 'solid' })} alpha title={L('채우기 색', 'Fill color')} /></div>}
+      <div className="fg"><span className="lb">{L('진하기', 'Opacity')}</span><Range title={L('진하기', 'Opacity')} v={q.opacity} set={(v) => all(L('불투명도', 'Opacity'), { opacity: v })} /></div><div className="fg"><Btn className="sm" onClick={() => all(L('크기', 'Size'), { x: 0, y: 0, w: SW, h: SH, rot: 0 })}>{L('화면에 꽉 채우기', 'Fill Slide')}</Btn></div></div>}
+    {q && picked && <div className="sec"><div className="fg"><Btn className="sm" onClick={() => order(t, sel, 'front')}>{L('맨 앞으로', 'To Front')}</Btn><Btn className="sm" onClick={() => order(t, sel, 'back')}>{L('맨 뒤로', 'To Back')}</Btn><span className="grow" /><Btn className="sm" danger onClick={() => delEls(t, sel)}>{L('삭제', 'Delete')}</Btn></div></div>}
+    {t.type === 'slide' && <div className="sec"><h5>{L('배경', 'Background')}</h5><Btn style={{ width: '100%' }} onClick={(e) => openPopover('bg', e)}><I.media size={14} />{L('배경 바꾸기…', 'Change Background…')}</Btn></div>}
+    {t.type === 'slide' && notes !== null && <div className="sec" style={{ border: 0 }}><h5>{L('메모 (화면에는 안 나옵니다)', 'Notes (operator only)')}</h5><textarea className="ta" rows={4} value={notes} aria-label={L('메모', 'Notes')} onChange={(e) => { const x = e.target.value; editSlides(L('메모', 'Notes'), t.presId, [t.slideId], (s) => { s.notes = x || undefined }, 'notes' + t.slideId) }} /></div>}
+    {!picked && <p className="hint">{L('글상자를 더블클릭하면 바로 글자를 고칠 수 있습니다.', 'Double-click a text box to edit it.')}</p>}
+  </div></div>
+}
 function LayerRow({ e, on, pick, t, edit: ed }: { e: El; on: boolean; pick: (m: boolean) => void; t: EditTarget; edit: () => void }) {
   const [dr, setDr] = useState(false), [ren, setRen] = useState(false)
   const put = (p: Partial<El>) => mutate(t, L('요소 설정', 'Item'), (c) => { Object.assign(c.els.find((x) => x.id === e.id)!, p) })
@@ -248,14 +276,15 @@ function LayerRow({ e, on, pick, t, edit: ed }: { e: El; on: boolean; pick: (m: 
 
 /* ───── 왼쪽 목록 ───── */
 function List({ t }: { t: EditTarget }) {
-  const d = useDoc((s) => s.doc), [drop, setDrop] = useState(''), W = 164
+  const d = useDoc((s) => s.doc), [drop, setDrop] = useState(''), W = 158, g = useGeneral()
   const cur = useRef<HTMLDivElement>(null)
   useEffect(() => { cur.current?.scrollIntoView({ block: 'nearest' }) }, [JSON.stringify(t)])
   if (t.type === 'slide') {
     const p = d.presentations[t.presId], go = (id: string) => setUI({ target: { type: 'slide', presId: p.id, slideId: id }, sel: [id] })
-    return <div className="ed-l">{flatten(p, null).map((f) => <div key={f.slide.id} ref={f.slide.id === t.slideId ? cur : undefined} className={'es' + (f.slide.id === t.slideId ? ' on' : '') + (drop === f.slide.id ? ' dt' : '')} onClick={() => go(f.slide.id)} draggable onDragStart={(e) => startDrag(e, { kind: 'slide', presId: p.id, ids: [f.slide.id] }, L('슬라이드', 'Slide'))} onDragOver={(e) => { if (curDrag()?.kind === 'slide') { e.preventDefault(); setDrop(f.slide.id) } }} onDragLeave={() => setDrop('')} onDrop={(e) => { e.preventDefault(); setDrop(''); const k = curDrag(); if (k?.kind === 'slide') moveSlides(p.id, k.ids, f.slide.id, half(e) === 1) }}
-      onContextMenu={(e) => { go(f.slide.id); openMenu(e, [{ label: L('새 슬라이드', 'New Slide'), run: () => { const n = newSlide(p.id, f.slide.id); if (n) go(n) } }, { label: L('복제', 'Duplicate'), run: () => { const c = cloneSlide(f.slide); insertSlides(p.id, [c], f.slide.id); go(c.id) } }, { sep: true }, { label: L('삭제', 'Delete'), danger: true, disabled: flatten(p, null).length < 2, run: () => { const l = flatten(p, null), i = l.findIndex((x) => x.slide.id === f.slide.id), n = l[i + 1] ?? l[i - 1]; deleteSlides(p.id, [f.slide.id]); go(n.slide.id) } }]) }}>
-      <div><Thumb slide={f.slide} w={W} /><div style={{ background: f.group.color, fontSize: 11, padding: '1px 5px', height: 17, color: '#fff', display: 'flex', gap: 5 }}><b>{f.pos + 1}</b>{f.first && f.group.name}</div></div></div>)}<div style={{ padding: '8px 12px' }}><Btn style={{ width: '100%' }} onClick={() => { const n = newSlide(p.id, t.slideId); if (n) go(n) }}><I.plus size={13} />{L('새 슬라이드', 'New Slide')}</Btn></div></div>
+    const flat = flatten(p, null)
+    return <div className="ed-l">{flat.map((f) => <div key={f.slide.id} ref={f.slide.id === t.slideId ? cur : undefined} className={'es' + (f.slide.id === t.slideId ? ' on' : '') + (drop === f.slide.id ? ' dt' : '')} onClick={() => go(f.slide.id)} draggable onDragStart={(e) => startDrag(e, { kind: 'slide', presId: p.id, ids: [f.slide.id] }, L('슬라이드', 'Slide'))} onDragOver={(e) => { if (curDrag()?.kind === 'slide') { e.preventDefault(); setDrop(f.slide.id) } }} onDragLeave={() => setDrop('')} onDrop={(e) => { e.preventDefault(); setDrop(''); const k = curDrag(); if (k?.kind === 'slide') moveSlides(p.id, k.ids, f.slide.id, half(e) === 1) }}
+      onContextMenu={(e) => { go(f.slide.id); openMenu(e, [{ label: L('새 슬라이드', 'New Slide'), run: () => { const n = newSlide(p.id, f.slide.id); if (n) go(n) } }, ...(g ? [{ label: L('복사', 'Copy'), run: COMMANDS.copy }, { label: L('붙여넣기', 'Paste'), disabled: !clipboardSize(), run: COMMANDS.paste }, { label: f.slide.disabled ? L('숨기기 취소', 'Unhide') : L('슬라이드 숨기기', 'Hide Slide'), run: () => editSlides(L('슬라이드 숨기기', 'Hide slide'), p.id, [f.slide.id], (x) => { x.disabled = !x.disabled }) }] : []), { label: L('복제', 'Duplicate'), run: () => { const c = cloneSlide(f.slide); insertSlides(p.id, [c], f.slide.id); go(c.id) } }, { sep: true }, { label: L('삭제', 'Delete'), danger: true, disabled: flatten(p, null).length < 2, run: () => { const l = flatten(p, null), i = l.findIndex((x) => x.slide.id === f.slide.id), n = l[i + 1] ?? l[i - 1]; deleteSlides(p.id, [f.slide.id]); go(n.slide.id) } }]) }}>
+      <div style={f.slide.disabled ? { opacity: 0.4 } : undefined}><Thumb slide={f.slide} w={W} bg={g ? mediaBefore(flat, f.pos) : undefined} /><div style={{ background: f.group.color, fontSize: 11, padding: '1px 5px', height: 17, color: '#fff', display: 'flex', gap: 5 }}><b>{f.pos + 1}</b>{f.first && f.group.name}</div></div></div>)}<div style={{ padding: '8px 12px' }}><Btn style={{ width: '100%' }} onClick={() => { const n = newSlide(p.id, t.slideId); if (n) go(n) }}><I.plus size={13} />{L('새 슬라이드', 'New Slide')}</Btn></div></div>
   }
   const rows: { id: string; name: string; c: Canvas; go: () => void; on: boolean; ren: (v: string) => void; del?: () => void }[] =
     t.type === 'theme' ? (d.themes.find((x) => x.id === t.themeId)?.slides ?? []).map((s) => ({ id: s.id, name: s.name, c: s, on: s.id === t.slideId, go: () => setUI({ target: { ...t, slideId: s.id } }), ren: (v) => edit(L('이름 변경', 'Rename'), (x) => { x.themes.find((y) => y.id === t.themeId)!.slides.find((y) => y.id === s.id)!.name = v }), del: () => edit(L('삭제', 'Delete'), (x) => { const h = x.themes.find((y) => y.id === t.themeId)!; if (h.slides.length > 1) h.slides = h.slides.filter((y) => y.id !== s.id) }) }))
@@ -271,6 +300,7 @@ export function Editor() {
   const [sel, setSel] = useState<string[]>([]), [editing, setEditing] = useState<string | null>(null), [range, setRange] = useState<[number, number]>([0, 0]), [zoom, setZoom] = useState(1)
   const key = JSON.stringify(t)
   useEffect(() => { setSel([]); setEditing(null) }, [key])
+  const g = useGeneral(), onList = useRef(false)
   useEffect(() => { if (!c) setMode('show') }, [!c])
   const change = useCallback((l: string, fn: (c: Canvas) => void, tag?: string) => { if (t) mutate(t, l, fn, tag) }, [key])
   useEffect(() => {
@@ -287,6 +317,17 @@ export function Editor() {
       if (e.key === 'Escape' && !ui().modal) { if (editing) setEditing(null); else if (sel.length) setSel([]); else done(t); return }
       if (typing || ui().modal) return
       const mod = e.metaKey || e.ctrlKey
+      // 일반 모드: PPT처럼 왼쪽 목록에서 슬라이드를 고르고 옮기고 지운다
+      if (general() && t.type === 'slide') {
+        const p = doc().presentations[t.presId], l = p ? flatten(p, null) : [], i = l.findIndex((x) => x.slide.id === t.slideId), go = (x?: { slide: Slide }) => { if (x) setUI({ target: { ...t, slideId: x.slide.id }, sel: [x.slide.id] }) }
+        const dir = { ArrowDown: 1, PageDown: 1, ArrowUp: -1, PageUp: -1 }[e.key]
+        if (dir && !mod && (onList.current || !sel.length || e.key.startsWith('Page'))) { e.preventDefault(); return go(l[i + dir]) }
+        if (onList.current) {
+          if (mod && ['KeyC', 'KeyX', 'KeyV', 'KeyD'].includes(e.code)) { e.preventDefault(); if (e.code === 'KeyC') COMMANDS.copy(); if (e.code === 'KeyV') COMMANDS.paste(); if (e.code === 'KeyD') COMMANDS.duplicate(); if (e.code === 'KeyX' && l.length > 1) { COMMANDS.copy(); go(l[i + 1] ?? l[i - 1]); deleteSlides(t.presId, [t.slideId]) } return }
+          if (e.key === 'Enter') { e.preventDefault(); return addSlide() }
+          if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); if (l.length > 1) { deleteSlides(t.presId, [t.slideId]); go(l[i + 1] ?? l[i - 1]) } return }
+        }
+      }
       if (mod) { const m: Record<string, string> = { KeyC: 'copy', KeyX: 'cut', KeyV: 'paste', KeyD: 'duplicate', KeyA: 'selectAll' }; if (m[e.code] && act(m[e.code])) e.preventDefault(); return }
       if ((e.key === 'Delete' || e.key === 'Backspace') && sel.length) { e.preventDefault(); delEls(t, sel); setSel([]) }
       if (e.key === 'Enter' && sel.length === 1) { const q = read(doc(), t)?.els.find((x) => x.id === sel[0]); if (q?.type === 'text' && !q.link) { e.preventDefault(); setEditing(q.id) } }
@@ -300,20 +341,22 @@ export function Editor() {
   if (!t || !c) return null
   const add = (e: El, ed = false) => { change(L('요소 추가', 'Add item'), (o) => { o.els.push(e) }); setSel([e.id]); if (ed) setTimeout(() => setEditing(e.id)) }
   const sl = t.type === 'slide' ? findSlide(d.presentations[t.presId], t.slideId)?.s : undefined, ma = sl?.actions.find((a) => a.type === 'media'), m = ma?.type === 'media' ? d.media[ma.mediaId] : undefined
-  const bg = m && !c.bg ? { background: m.kind === 'color' ? m.src : `#000 url("${thumbUrl(m)}") center/cover` } : undefined
+  const inh = g && !m && !c.bg && t.type === 'slide' ? (() => { const l = flatten(d.presentations[t.presId], null), i = mediaBefore(l, l.findIndex((x) => x.slide.id === t.slideId)); return i ? d.media[i] : undefined })() : undefined
+  const bm = m ?? inh, bg = bm && !c.bg ? { background: bm.kind === 'color' ? bm.src : `#000 url("${thumbUrl(bm)}") center/cover` } : g && t.type === 'slide' && !c.bg ? { background: '#000' } : undefined
   const link = (ty: LinkType, n: string) => add(ty.endsWith('-slide') ? el({ type: 'text', name: n, x: 480, y: 270, w: 960, h: 540, text: '', role: null, ts: textStyle(), link: { type: ty } }) : textEl('', { size: ty === 'timer' ? 160 : 80 }, { name: n, x: 460, y: 400, w: 1000, h: 240, role: null, link: { type: ty, timerId: d.timers[0]?.id } }))
-  return <div className="ed" data-editor>{t.type !== 'message' && <List t={t} />}
+  const insp = <Inspector t={t} c={c} sel={sel} setSel={setSel} editing={editing} setEditing={setEditing} change={change} range={range} />
+  return <div className="ed" data-editor onPointerDownCapture={(e) => { onList.current = !!(e.target as HTMLElement).closest('.ed-l') }}>{t.type !== 'message' && <List t={t} />}
     <div className="ed-c"><div className="ed-t">
       {t.type !== 'message' && <><Btn className="sm" onClick={() => add(textEl(L('글자를 입력하세요', 'Type here'), {}, { x: 360, y: 420, w: 1200, h: 240, role: t.type === 'slide' && c.els.some((e) => e.role === 'main') ? 'sub' : t.type === 'slide' || t.type === 'theme' ? 'main' : null }), true)}><I.T size={13} />{L('글상자', 'Text')}</Btn>
         <Btn className="sm" onClick={(e) => menuFrom(e, ([['rect', '사각형', 'Rectangle', 'rect'], ['ellipse', '원', 'Ellipse', 'circle'], ['triangle', '삼각형', 'Triangle', 'tri'], ['line', '선', 'Line', 'ln']] as const).map(([v, a, b, ic]) => { const Ic = I[ic]; return { label: L(a, b), icon: <Ic size={14} />, run: () => add(el({ type: 'shape', shape: v, name: L(a, b), x: 660, y: 340, w: 600, h: v === 'line' ? 20 : 400, border: v === 'line' ? 6 : 0, color: v === 'line' ? '#ffffff' : '#1f6feb' })) } }))}><I.rect size={13} />{L('도형', 'Shape')}</Btn>
         <Btn className="sm" onClick={async () => { const f = await chooseFiles('image/*'); const r = await importFiles(f); if (r.length) { addMedia(r); r.forEach((x) => add(imgEl(x.src, x.name, x.w, x.h))) } else if (f.length) toast(L('이미지를 읽지 못했습니다', 'Could not read image'), 'error') }}><I.media size={14} />{L('이미지', 'Image')}</Btn>
-        <Btn className="sm" onClick={(e) => menuFrom(e, [...LINKS, ...(t.type === 'stage' ? STAGE_LINKS : [])].map(([v, a, b]) => ({ label: L(a, b), run: () => link(v, L(a, b)) })))}><I.timer size={14} />{L('라이브 정보', 'Live Info')}</Btn></>}
+        {!g && <Btn className="sm" onClick={(e) => menuFrom(e, [...LINKS, ...(t.type === 'stage' ? STAGE_LINKS : [])].map(([v, a, b]) => ({ label: L(a, b), run: () => link(v, L(a, b)) })))}><I.timer size={14} />{L('라이브 정보', 'Live Info')}</Btn>}</>}
       <span className="ttl">{c.title}</span>
       <IB title={L('실행 취소', 'Undo')} onClick={undo}><I.undo size={16} /></IB><IB title={L('다시 실행', 'Redo')} onClick={redo}><I.redo size={16} /></IB><i className="vs" /><Range title={L('확대', 'Zoom')} v={zoom} set={setZoom} min={0.5} max={2.5} step={0.05} w={74} />
-      {t.type === 'slide' && <Btn className="sm" onClick={(e) => menuFrom(e, d.themes.map((h) => ({ label: h.name, sub: h.slides.map((x) => ({ label: x.name, run: () => applyThemeTo(t.presId, [t.slideId], h.id, x.id) })) })))}><I.theme size={13} />{L('테마', 'Theme')}</Btn>}
+      {!g && t.type === 'slide' && <Btn className="sm" onClick={(e) => menuFrom(e, d.themes.map((h) => ({ label: h.name, sub: h.slides.map((x) => ({ label: x.name, run: () => applyThemeTo(t.presId, [t.slideId], h.id, x.id) })) })))}><I.theme size={13} />{L('테마', 'Theme')}</Btn>}
       <Btn className="sm" primary onClick={() => done(t)}>{L('완료', 'Done')}</Btn></div>
       <CanvasArea t={t} c={c} sel={sel} setSel={setSel} editing={editing} setEditing={setEditing} change={change} bgStyle={bg} onSel={(a, b) => setRange([a, b])} zoom={zoom} /></div>
-    <Inspector t={t} c={c} sel={sel} setSel={setSel} editing={editing} setEditing={setEditing} change={change} range={range} /></div>
+    {insp}</div>
 }
 const done = (t: EditTarget) => { setUI({ mode: 'show', target: null }); if (t.type === 'theme') openModal('themes'); if (t.type === 'slide') setUI({ sel: [t.slideId] }) }
 export { applyTheme, mkSlide, Row }

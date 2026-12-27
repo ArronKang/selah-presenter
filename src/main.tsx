@@ -20,6 +20,7 @@ async function main() {
   startEngine(); startAudio(); await startNative()
   createRoot(document.getElementById('root')!).render(<App />)
   if (notice) openModal('confirm', { ...notice, ok: L('확인', 'OK'), only: true, run: () => {} })
+  else if (!d.settings.setup) openModal('setup')
   document.fonts.ready.then(bumpFonts)
   if (!(window as any).__noFontWarm) Promise.all(['Pretendard Variable'].map((f) => document.fonts.load(`700 40px "${f}"`, '가사'))).then(bumpFonts)
 }

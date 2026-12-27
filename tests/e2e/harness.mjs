@@ -13,12 +13,14 @@ export async function test(name, fn) { const t = Date.now(); try { await fn(); c
 export const ok = (v, m) => { if (!v) throw new Error(m ?? 'false') }
 export const eq = (a, b, m = '') => { const x = JSON.stringify(a), y = JSON.stringify(b); if (x !== y) throw new Error(`${m} 받은 값 ${x}, 기대 ${y}`) }
 export async function until(fn, m = '시간 초과', ms = 6000) { let last; for (let t = 0; t < ms; t += 80) { try { last = await fn(); if (last) return last } catch (e) { last = e.message } await sleep(80) } throw new Error(`${m} (마지막 값: ${JSON.stringify(last)})`) }
-export async function launch(data = mkdtempSync(path.join(os.tmpdir(), 'selah-e2e-'))) {
+/** 처음 설정이 뜨면 건너뛰고, 따로 정하지 않으면 모든 기능이 보이는 전문가 모드로 시작한다 */
+export async function launch(data = mkdtempSync(path.join(os.tmpdir(), 'selah-e2e-')), { setup = false, mode = 'expert' } = {}) {
   const app = await pw._electron.launch({ executablePath: process.env.APP_BIN ?? 'node_modules/electron/dist/electron', args: [...(process.env.APP_BIN ? [] : ['.']), '--no-sandbox', '--disable-gpu'], env: { ...process.env, LC_ALL: 'C.UTF-8', SELAH_DATA: data }, timeout: 30000 })
   const errs = [], hook = (p) => { p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()) }); p.on('pageerror', (e) => errs.push(e.message)) }
   app.on('window', hook)
   const page = await app.firstWindow(); hook(page); page.setDefaultTimeout(5000)
   await page.waitForSelector('.app', { timeout: 15000 }); await sleep(500)
+  if (!setup && (await page.locator('[data-setup-skip]').count())) { await page.locator('[data-setup-skip]').click(); await page.locator(`[data-uimode=${mode}]`).click(); await sleep(200) }
   const out = async (id) => until(async () => { const w = app.windows().find((x) => x.url().includes('screen=' + id)); return w && (await w.evaluate(() => !!document.querySelector('#root')?.firstChild)) ? w : null }, '출력 창이 없음: ' + id)
   return { app, page, errs, data, out, text: async (w) => (await w.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').trim(), wins: () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => ({ url: w.webContents.getURL(), ...w.getBounds(), full: w.isAlwaysOnTop() }))),
     shot: (n, p = page) => (SHOTS ? p.screenshot({ path: `${SHOTS}/${n}.png` }) : null), dialog: (paths) => app.evaluate(({ dialog }, p) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: p }); dialog.showSaveDialog = async () => ({ canceled: false, filePath: p[0] }) }, paths),

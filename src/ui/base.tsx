@@ -127,7 +127,7 @@ export function Num({ v, set, min = -1e9, max = 1e9, step = 1, unit, w = 64, tit
   </span>
 }
 export const Range = ({ v, set, min = 0, max = 1, step = 0.01, w, title }: { v: number; set: (v: number) => void; min?: number; max?: number; step?: number; w?: number | string; title?: string }) =>
-  <input type="range" className="rng" title={title} aria-label={title} min={min} max={max} step={step} value={v} style={{ width: w, '--p': `${((v - min) / (max - min)) * 100}%` } as any} onChange={(e) => set(Number(e.target.value))} />
+  <input type="range" className="rng" title={title} aria-label={title} min={min} max={max} step={step} value={v} style={{ width: w, flex: w === undefined ? undefined : `0 1 ${typeof w === 'number' ? w + 'px' : w}`, '--p': `${((v - min) / (max - min)) * 100}%` } as any} onChange={(e) => set(Number(e.target.value))} />
 export const Txt = ({ v, set, commit, ...p }: Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange'> & { v: string; set?: (v: string) => void; commit?: (v: string) => void }) => {
   const [t, setT] = useState(v)
   useEffect(() => setT(v), [v])
@@ -200,6 +200,8 @@ export const startDrag = (e: DragEvent, d: Drag, label?: string) => {
 export const curDrag = () => drag
 export const endDrag = () => { drag = null }
 if (typeof window !== 'undefined') addEventListener('dragend', () => { drag = null })
+// 펼침 목록이 열려 있을 때 Esc는 목록만 닫는다. 뒤의 창까지 닫히지 않게 먼저 가로챈다
+if (typeof window !== 'undefined') addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.querySelector('select:open')) e.stopImmediatePropagation() }, true)
 /** 위/아래 어느 쪽에 놓을지 */
 export const half = (e: DragEvent, axis: 'x' | 'y' = 'y') => { const r = e.currentTarget.getBoundingClientRect(); return axis === 'y' ? (e.clientY > r.top + r.height / 2 ? 1 : 0) : e.clientX > r.left + r.width / 2 ? 1 : 0 }
 

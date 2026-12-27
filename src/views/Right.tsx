@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { I, PlIcon, type IconName } from '../ui/icons'
 import { Btn, Check, Color, Empty, IB, InlineEdit, Num, Range, Sel, Split, Txt, menuFrom, openMenu, startDrag, useSize } from '../ui/base'
 import { doc, edit, useDoc } from '../store/doc'
@@ -12,6 +12,10 @@ import { PacketCtx, useNow } from '../render/ctx'
 import { hms, ms, parseDur, playPos, tc, timerText, timerValue } from '../lib/time'
 import { LAYERS, type LayerKey, type Timer, type Message } from '../model/types'
 import { L } from '../lib/i18n'
+import { flatten, mediaBefore } from '../model/flow'
+import { blackout, useGeneral } from '../store/mode'
+import { COMMANDS } from '../store/commands'
+import { Thumb } from '../ui/Thumb'
 import { uid, el, textEl } from '../model/make'
 import { BinTree, binMenu, mediaMenu } from './MediaBin'
 import { actionMenu, actionText } from './SlideGrid'
@@ -47,15 +51,36 @@ function Preview({ w }: { w: number }) {
   </>
 }
 
+/** 일반 모드: 같은 자리의 미리보기에 이름표와 넘기기 버튼, 다음 슬라이드를 더했다 */
+function Presenter({ w }: { w: number }) {
+  const packet = usePacketStore((s) => s.packet), S = useLive(), d = useDoc((s) => s.doc), scr = d.screens.find((s) => s.kind === 'audience') ?? d.screens[0]
+  const pw = w - 54, ph = Math.round(pw * 0.5625); let vw = pw, vh = scr ? (pw * scr.h) / scr.w : ph
+  if (scr?.rotate === 90 || scr?.rotate === 270) vh = pw * (scr.w / scr.h)
+  if (vh > ph) { vw = (vw * ph) / vh; vh = ph }
+  const p = S.slide && (d.presentations[S.slide.presId] ?? S.adhoc[S.slide.presId]), flat = p ? flatten(p, S.slide!.arrangementId) : [], cur = flat[S.slide?.pos ?? -1], nx = flat.slice((S.slide?.pos ?? 0) + 1).find((f) => !f.slide.disabled)
+  const any = LAYERS.some((l) => layerActive(S, l)), main: [LayerKey, string, string][] = [['slide', '글자', 'Text'], ['media', '배경', 'BG'], ['audio', '소리', 'Audio']]
+  const more = LAYERS.filter((l) => !main.some((m) => m[0] === l) && layerActive(S, l)).map((l): [LayerKey, string, string] => [l, layerName[l][0], layerName[l][1]])
+  return <div className="prs">
+    <div className="pv" style={{ height: ph }}>
+      <div className={'scr' + (scr?.bg === 'transparent' ? ' ckb' : '')} style={{ width: pw, height: ph }} data-preview>{packet && scr && <ScreenBox packet={packet} screen={scr} w={vw} h={vh} black={false} />}</div>
+      <div className="lys big"><button className={any ? 'on' : ''} title={L('모두 지우기 (F1)', 'Clear All (F1)')} onClick={clearAll}><I.x size={13} /><span>{L('모두', 'All')}</span></button>{[...main, ...more].map(([l, a, b]) => { const Ic = I[LI[l]]; return <button key={l} className={layerActive(S, l) ? 'on' : ''} data-layer={l} title={L(a + ' 지우기', 'Clear ' + b)} onClick={() => clear(l)}><Ic size={15} /><span>{L(a, b)}</span></button> })}</div>
+    </div>
+    <div className="pvn"><span>{p ? `${p.name} · ${(S.slide?.pos ?? 0) + 1}/${flat.length}` : L('슬라이드를 누르면 여기에 나타납니다', 'Click a slide to show it here')}</span>{!S.audienceOn && <span className="off">{L('청중 화면 꺼짐', 'Output off')}</span>}</div>
+    <div className="nav"><Btn data-nav="prev" onClick={() => COMMANDS.prev()}><I.right size={12} style={{ transform: 'scaleX(-1)' }} />{L('이전', 'Previous')}</Btn><Btn data-nav="next" primary onClick={() => COMMANDS.next()}>{L('다음', 'Next')}<I.right size={12} /></Btn><Btn title={L('화면을 검게, 다시 누르면 되돌리기 ( . )', 'Black screen ( . )')} onClick={blackout}>{L('검은 화면', 'Black')}</Btn></div>
+    <div className="nxt"><div><div className="cap"><b>{L('다음 슬라이드', 'Next')}</b></div>{nx ? <Thumb slide={nx.slide} w={Math.round(pw * 0.44)} bg={mediaBefore(flat, nx.pos)} /> : <div className="none" style={{ width: Math.round(pw * 0.44) }}>{p ? L('마지막 슬라이드입니다', 'Last slide') : ''}</div>}</div><div className="memo"><div className="cap"><b>{L('메모', 'Notes')}</b></div><p>{cur?.slide.notes || <span>{L('편집 화면에서 메모를 적을 수 있습니다.', 'Add notes in the editor.')}</span>}</p></div></div>
+  </div>
+}
 function Transport() {
   const tab = useUI((s) => s.transportTab), S = useLive()
-  const deck: Deck = tab === 'slide' ? 'media' : tab === 'announcements' ? 'annMedia' : 'audio'
+  const g = useGeneral()
+  const deck: Deck = g ? (S.audio ? 'audio' : 'media') : tab === 'slide' ? 'media' : tab === 'announcements' ? 'annMedia' : 'audio'
   const p = S[deck], t = useNow(p?.playing ? 66 : 400)
   const d = p?.media.duration ?? 0, pos = p ? playPos(p, t) : 0, has = !!d
   const bar = useRef<HTMLDivElement>(null)
   const drag = (e: React.PointerEvent) => { if (!has) return; const r = bar.current!.getBoundingClientRect(); const f = (x: number) => seek(deck, Math.max(0, Math.min(1, (x - r.left) / r.width)) * d); f(e.clientX); const mv = (m: PointerEvent) => f(m.clientX), up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up) }; addEventListener('pointermove', mv); addEventListener('pointerup', up) }
+  if (g && (!p || (deck === 'media' && (p.media.loop || !has)))) return null
   return <>
-    <div className="tt">{([['slide', 'slide', '슬라이드 미디어', 'Presentation'], ['announcements', 'horn', '공지 미디어', 'Announcements'], ['audio', 'note', '오디오', 'Audio']] as const).map(([k, ic, ko, en]) => { const Ic = I[ic]; return <IB key={k} on={tab === k} title={L(ko, en)} onClick={() => setUI({ transportTab: k })}><Ic size={17} /></IB> })}</div>
+    {!g && <div className="tt">{([['slide', 'slide', '슬라이드 미디어', 'Presentation'], ['announcements', 'horn', '공지 미디어', 'Announcements'], ['audio', 'note', '오디오', 'Audio']] as const).map(([k, ic, ko, en]) => { const Ic = I[ic]; return <IB key={k} on={tab === k} title={L(ko, en)} onClick={() => setUI({ transportTab: k })}><Ic size={17} /></IB> })}</div>}
     <div className="tp"><div className="nm">{p?.media.name ?? ''}</div><div className="bar" ref={bar} onPointerDown={drag}>{has && <><i style={{ width: `${(pos / d) * 100}%` }} /><b style={{ left: `${(pos / d) * 100}%` }} /></>}</div>
       <div className="tm"><span>{has ? tc(pos) : ''}</span><span>{has ? '-' + tc(d - pos) : ''}</span></div>
       <div className="ct"><IB disabled={!has} title={L('15초 뒤로', 'Back 15s')} onClick={() => skip(deck, -15)}><I.back15 size={24} /></IB><IB disabled={!has} title={L('재생/일시정지', 'Play/Pause')} onClick={() => playPause(deck)}>{p?.playing ? <I.pause size={22} /> : <I.play size={20} />}</IB><IB disabled={!has} title={L('15초 앞으로', 'Forward 15s')} onClick={() => skip(deck, 15)}><I.fwd15 size={24} /></IB><IB disabled={!has} title={L('끝나기 10초 전으로', 'Last 10s')} onClick={() => toEnd(deck, 10)}><I.toEnd size={26} /></IB><IB disabled={!has} on={!!p?.media.loop} title={L('반복', 'Loop')} onClick={() => setLoop(deck, !p!.media.loop)}><I.loop size={18} /></IB></div></div>
@@ -86,7 +111,7 @@ function StagePanel() {
 /* ───── 타이머 ───── */
 function TimerRow({ t }: { t: Timer }) {
   const run = useLive((s) => s.timers[t.id]), now = useNow(200, !!run?.running || t.type === 'target'), [open, setOpen] = useState(t.id === 'tm-sermon'), editing = useUI((s) => s.editing === t.id)
-  const v = timerValue(t, run, now)
+  const v = timerValue(t, run, now), g = useGeneral()
   const put = (p: Partial<Timer>, tag?: string) => edit(L('타이머 설정', 'Timer settings'), (d) => { Object.assign(d.timers.find((x) => x.id === t.id)!, p) }, { tag })
   return <div className="tmr" data-timer={t.id} onContextMenu={(e) => openMenu(e, [{ label: L('이름 변경', 'Rename'), run: () => setUI({ editing: t.id }) }, { label: L('복제', 'Duplicate'), run: () => edit(L('복제', 'Duplicate'), (d) => { d.timers.push({ ...t, id: uid('tm'), name: t.name + ' 2' }) }) }, { label: L('삭제', 'Delete'), danger: true, run: () => edit(L('타이머 삭제', 'Delete timer'), (d) => { d.timers = d.timers.filter((x) => x.id !== t.id) }) }])}>
     <div className="top"><button className="ib" style={{ width: 16 }} aria-label={L('자세히', 'Details')} aria-expanded={open} onClick={() => setOpen(!open)}><I.right size={11} style={{ transform: open ? 'rotate(90deg)' : '' }} /></button><div className="grow"><div className="nm" onDoubleClick={() => setUI({ editing: t.id })}><InlineEdit v={t.name} on={editing} done={(n) => { if (n) put({ name: n }); setUI({ editing: null }) }} /></div>
@@ -94,8 +119,8 @@ function TimerRow({ t }: { t: Timer }) {
       {t.type !== 'target' && <><button className="ib" title={L('처음으로', 'Reset')} onClick={() => timerOp(t.id, 'reset')}><I.rewind size={14} /></button><button className="ib" title={run?.running ? L('정지', 'Stop') : L('시작', 'Start')} onClick={() => timerOp(t.id, run?.running ? 'stop' : 'start')}>{run?.running ? <I.stop size={16} /> : <I.play size={15} />}</button></>}</div>
     {open && <div className="more"><div className="line" style={{ margin: 0 }}><span className="lb" style={{ width: 56, textAlign: 'right' }}>{L('종류', 'Type')}</span><Sel v={t.type} set={(x) => put({ type: x as Timer['type'] })} opts={[{ v: 'countdown', l: L('카운트다운', 'Countdown Timer') }, { v: 'target', l: L('정해진 시각까지', 'Countdown to Time') }, { v: 'elapsed', l: L('경과 시간', 'Elapsed Time') }]} /></div>
       {t.type === 'target' ? <div className="line" style={{ margin: 0 }}><span className="lb" style={{ width: 56, textAlign: 'right' }}>{L('시각', 'Time')}</span><input type="time" className="inp" style={{ width: 118 }} value={t.target} onChange={(e) => e.target.value && put({ target: e.target.value })} /></div> : t.type === 'countdown' && <div className="line" style={{ margin: 0 }}><span className="lb" style={{ width: 56, textAlign: 'right' }}>{L('길이', 'Duration')}</span><Txt v={hms(t.duration)} style={{ width: 88 }} aria-label={L('타이머 길이', 'Timer duration')} commit={(x) => { const s = /^\d+$/.test(x.trim()) ? Number(x) * 60 : parseDur(x); if (s !== null && isFinite(s)) put({ duration: s }) }} /><span className="lb">{L('숫자만 쓰면 분', 'plain number = min')}</span></div>}
-      {t.type !== 'elapsed' && <div className="line" style={{ margin: '0 0 0 64px' }}><Check on={t.overrun} set={(x) => put({ overrun: x })}>{L('시간 초과 허용', 'Allows Overrun')}</Check></div>}
-      {t.type === 'countdown' && <div className="line" style={{ margin: 0 }}><span className="lb" style={{ width: 56, textAlign: 'right' }}>{L('경고색', 'Warn at')}</span><Num v={(t.warnAt ?? 0) / 60} set={(x) => put({ warnAt: x * 60 })} min={0} max={600} step={0.5} unit={L('분 전', 'min')} w={92} /></div>}</div>}
+      {!g && t.type !== 'elapsed' && <div className="line" style={{ margin: '0 0 0 64px' }}><Check on={t.overrun} set={(x) => put({ overrun: x })}>{L('시간 초과 허용', 'Allows Overrun')}</Check></div>}
+      {!g && t.type === 'countdown' && <div className="line" style={{ margin: 0 }}><span className="lb" style={{ width: 56, textAlign: 'right' }}>{L('경고색', 'Warn at')}</span><Num v={(t.warnAt ?? 0) / 60} set={(x) => put({ warnAt: x * 60 })} min={0} max={600} step={0.5} unit={L('분 전', 'min')} w={92} /></div>}</div>}
   </div>
 }
 function TimersPanel() {
@@ -131,11 +156,12 @@ function MacrosPanel() {
 }
 
 const PANELS: [Panel, IconName, string, string][] = [['audio', 'note', '오디오', 'Audio'], ['stage', 'stage', '스테이지', 'Stage'], ['timers', 'timer', '타이머', 'Timers'], ['messages', 'plane', '메시지', 'Messages'], ['props', 'layers', '소품', 'Props'], ['macros', 'macro', '매크로', 'Macros']]
+const EASY: Panel[] = ['audio', 'timers', 'messages']
 export function Right() {
-  const w = useUI((s) => s.rightW), panel = useUI((s) => s.panel)
-  return <><Split dir="x" get={() => ui().rightW} set={(v) => setUI({ rightW: v })} min={330} max={() => Math.min(760, innerWidth * 0.5)} invert />
-    <div className="right" style={{ width: w }}><Preview w={w} /><Transport />
-      <div className="ptabs" role="tablist">{PANELS.map(([k, ic, ko, en]) => { const Ic = I[ic]; return <button key={k} role="tab" aria-selected={panel === k} aria-label={L(ko, en)} title={L(ko, en)} data-panel={k} className={panel === k ? 'on' : ''} onClick={() => setUI({ panel: k })}><Ic size={17} /></button> })}</div>
+  const saved = useUI((s) => s.rightW), vw = useSyncExternalStore((f) => { addEventListener('resize', f); return () => removeEventListener('resize', f) }, () => innerWidth), w = Math.min(saved, Math.max(330, Math.round(vw * 0.36))), p0 = useUI((s) => s.panel), g = useGeneral(), panel = g && !EASY.includes(p0) ? 'audio' : p0
+  return <><Split dir="x" get={() => w} set={(v) => setUI({ rightW: v })} min={330} max={() => Math.min(760, innerWidth * 0.36)} invert />
+    <div className="right" style={{ width: w }}>{g ? <Presenter w={w} /> : <Preview w={w} />}<Transport />
+      <div className="ptabs" role="tablist">{PANELS.filter(([k]) => !g || EASY.includes(k)).map(([k, ic, ko, en]) => { const Ic = I[ic]; return <button key={k} role="tab" aria-selected={panel === k} aria-label={L(ko, en)} title={L(ko, en)} data-panel={k} className={panel === k ? 'on' : ''} onClick={() => setUI({ panel: k })}><Ic size={17} />{g && <span>{L(ko, en)}</span>}</button> })}</div>
       <div className="panel">{panel === 'audio' ? <AudioPanel /> : panel === 'stage' ? <StagePanel /> : panel === 'timers' ? <TimersPanel /> : panel === 'messages' ? <MessagesPanel /> : panel === 'props' ? <PropsPanel /> : <MacrosPanel />}</div></div></>
 }
 export { PlIcon, Color, live, actionMenu }

@@ -34,3 +34,9 @@ export const presInLibrary = (d: Doc, libId: ID) =>
 
 export const playlistPres = (d: Doc, pl: Playlist | undefined) =>
   (pl?.items ?? []).flatMap((it) => (it.type === 'pres' && d.presentations[it.presId] ? [{ it, p: d.presentations[it.presId] }] : []))
+
+/** pos번째 슬라이드까지 오면서 마지막으로 깔린 배경 미디어 */
+export function mediaBefore(flat: FlatSlide[], pos: number): ID | null {
+  for (let i = Math.min(pos, flat.length - 1); i >= 0; i--) { const a = flat[i].slide.actions.find((x) => x.type === 'media'); if (a?.type === 'media') return a.mediaId }
+  return null
+}

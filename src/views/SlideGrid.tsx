@@ -6,10 +6,11 @@ import { openModal, setUI, ui, useUI, layerName } from '../store/ui'
 import { trigger, triggerMedia, useLive } from '../store/live'
 import { COMMANDS, clipboardSize, importAny, setMode } from '../store/commands'
 import { addAction, applyThemeTo, deleteSlides, editSlides, HEADER_COLORS, insertSlides, moveSlides, newSlide, setGroup, setMainText } from '../store/ops'
-import { flatten, type FlatSlide } from '../model/flow'
+import { flatten, type FlatSlide, mediaBefore } from '../model/flow'
 import { cloneSlide, mainText, slideText, uid } from '../model/make'
 import type { Action, Doc, ID, Presentation, Slide, Transition } from '../model/types'
 import { LAYERS } from '../model/types'
+import { carryBg, general, useGeneral } from '../store/mode'
 import { L } from '../lib/i18n'
 import { hms, ms } from '../lib/time'
 import { Thumb, thumbUrl } from '../ui/Thumb'
@@ -50,6 +51,11 @@ export const TR: [Transition['type'], string, string][] = [['cut', '컷', 'Cut']
 function slideMenu(p: Presentation, f: FlatSlide, ids: ID[]): MenuItem[] {
   const d = doc(), s = f.slide, one = ids.length === 1
   const tr = (t: Transition | null) => editSlides(L('전환 효과', 'Transition'), p.id, ids, (x) => { x.transition = t })
+  if (general()) return [
+    { label: L('편집', 'Edit'), run: () => { setUI({ presId: p.id, sel: ids }); setMode('edit') } }, { label: L('여기서 글자 고치기', 'Quick Edit'), disabled: !one, run: () => setUI({ editing: s.id }) }, { sep: true },
+    { label: L('복사', 'Copy'), key: 'Mod+C', run: COMMANDS.copy }, { label: L('붙여넣기', 'Paste'), key: 'Mod+V', disabled: !clipboardSize(), run: COMMANDS.paste }, { label: L('복제', 'Duplicate'), key: 'Mod+D', run: COMMANDS.duplicate }, { sep: true },
+    { label: s.disabled ? L('숨기기 취소', 'Unhide') : L('슬라이드 숨기기', 'Hide Slide'), run: () => editSlides(L('슬라이드 숨기기', 'Hide slide'), p.id, ids, (x) => { x.disabled = !s.disabled }) }, { label: L('삭제', 'Delete'), key: 'Backspace', danger: true, run: () => deleteSlides(p.id, ids) },
+  ]
   return [
     { label: L('편집', 'Edit'), run: () => { setUI({ presId: p.id, sel: ids }); setMode('edit') } }, { label: L('빠른 편집', 'Quick Edit'), key: 'Enter', disabled: !one, run: () => setUI({ editing: s.id }) }, { sep: true },
     { label: L('그룹', 'Group'), sub: d.groups.map((g) => ({ label: g.name, color: g.color, key: g.key, checked: f.group.name === g.name, run: () => setGroup(p.id, ids, g.name, g.color, g.key) })) },
@@ -78,6 +84,7 @@ function click(e: MouseEvent, p: Presentation, f: FlatSlide, itemId: ID | null, 
     const l = flatten(p, aid), a = l.findIndex((x) => x.slide.id === u.anchor), b = f.pos
     if (a >= 0) return setUI({ sel: [...new Set(l.slice(Math.min(a, b), Math.max(a, b) + 1).map((x) => x.slide.id))] })
   }
+  if (general()) carryBg(p, f.pos, aid)
   trigger(p.id, f.slide.id, { itemId, pos: f.pos, arrangementId: aid })
 }
 const Badges = ({ s }: { s: Slide }) => {
@@ -85,7 +92,7 @@ const Badges = ({ s }: { s: Slide }) => {
   const d = doc()
   return <div className="acts">{s.actions.map((a) => <span key={a.id} title={actionText(a, d)}>{ic[a.type]}</span>)}{s.notes && <span title={s.notes}><I.clip size={13} /></span>}</div>
 }
-const Cell = memo(function Cell({ p, f, w, live, sel, itemId, aid, ed }: { p: Presentation; f: FlatSlide; w: number; live: boolean; sel: boolean; itemId: ID | null; aid: ID | null; ed: boolean }) {
+const Cell = memo(function Cell({ p, f, w, live, sel, itemId, aid, ed, bg }: { bg?: ID | null; p: Presentation; f: FlatSlide; w: number; live: boolean; sel: boolean; itemId: ID | null; aid: ID | null; ed: boolean }) {
   const s = f.slide
   const ma = s.actions.find((a) => a.type === 'media')
   const m = useDoc((x) => (ma?.type === 'media' ? x.doc.media[ma.mediaId] : undefined))
@@ -100,7 +107,7 @@ const Cell = memo(function Cell({ p, f, w, live, sel, itemId, aid, ed }: { p: Pr
       draggable={!ed} onDragStart={(e) => { const u = ui(), ids = u.presId === p.id && u.sel.includes(s.id) ? u.sel : [s.id]; startDrag(e, { kind: 'slide', presId: p.id, ids }, L(`슬라이드 ${ids.length}장`, `${ids.length} slide(s)`)) }}
       onDragOver={over} onDragLeave={() => setDrop('')}
       onDrop={(e) => { const k = curDrag(); setDrop(''); if (!k) return; e.preventDefault(); e.stopPropagation(); if (k.kind === 'media') { const md = doc().media[k.ids[0]]; addAction(p.id, [s.id], md.kind === 'audio' ? { id: '', type: 'audio', mediaId: md.id } : { id: '', type: 'media', mediaId: md.id }) } if (k.kind === 'slide') { if (k.presId === p.id) moveSlides(p.id, k.ids, s.id, half(e, 'x') === 1); else { const o = doc().presentations[k.presId]; if (o) insertSlides(p.id, flatten(o, null).filter((x) => k.ids.includes(x.slide.id)).map((x) => cloneSlide(x.slide)), s.id) } } }}>
-      <div className="pic"><Thumb slide={s} w={w} />
+      <div className="pic"><Thumb slide={s} w={w} bg={bg} />
         {f.first && f.group.key && <span className="kb">{f.group.key}</span>}<Badges s={s} />{m?.duration ? <span className="dur">{hms(m.duration, false)}.00</span> : null}{ed && <QuickEdit p={p} s={s} />}</div>
       <div className="lbl" style={{ background: f.group.color, color: ink(f.group.color) }}><b>{f.pos + 1}</b><span className="g">{f.first ? f.group.name : ''}</span>{s.label ? <span className="lb" style={{ background: s.label.color }}>{s.label.name}</span> : m && w > 150 ? <span className="m">{m.name}</span> : null}</div>
     </div>
@@ -122,7 +129,7 @@ function Arranger({ p, aid, setAid }: { p: Presentation; aid: ID | null; setAid:
 function Block({ p, itemId, aid, w, cur }: { p: Presentation; itemId: ID | null; aid: ID | null; w: number; cur: boolean }) {
   const view = useUI((s) => s.view), sel = useUI((s) => (s.presId === p.id && (s.itemId === itemId) ? s.sel : null)), editing = useUI((s) => s.editing)
   const lv = useLive((s) => { const r = s.slide?.presId === p.id && s.slide.itemId === itemId ? s.slide : s.ann?.presId === p.id && s.ann.itemId === itemId ? s.ann : null; return r ? r.pos + '|' + r.slideId : '' })
-  const [arr, setArr] = useState(false)
+  const [arr, setArr] = useState(false), g = useGeneral()
   const dest = useDoc((s) => { const it = itemId ? s.doc.playlists.flatMap((x) => x.items).find((i) => i.id === itemId) : null; return (it?.type === 'pres' && it.dest) || p.dest })
   const flat = flatten(p, aid), ref = useRef<HTMLDivElement>(null)
   const st = useUI((s) => s.scrollTo)
@@ -135,16 +142,18 @@ function Block({ p, itemId, aid, w, cur }: { p: Presentation; itemId: ID | null;
       <div className={'ph' + (cur ? ' cur' : '')} onClick={() => setUI({ presId: p.id, itemId, sel: [] })}>
         <I.logo size={17} /><b>{p.name}</b>{p.auto.on && <span className="sub">{hms(flat.length * p.auto.sec, false)}</span>}{aid && <span className="sub">{p.arrangements.find((a) => a.id === aid)?.name}</span>}{dest === 'announcements' && <span className="sub">{L('공지 레이어', 'Announcements')}</span>}
         <span className="sp" />
-        <button className={'pb' + (p.auto.on ? ' on' : '')} title={L('자동 넘김', 'Auto advance')} onClick={(e) => { e.stopPropagation(); openPopover('auto', e, { id: p.id }) }}>{p.auto.on && `${p.auto.sec.toFixed(1)}s`}<I.auto size={19} /></button><i className="vs" />
+        {(!g || p.auto.on) && <><button className={'pb' + (p.auto.on ? ' on' : '')} title={L('자동 넘김', 'Auto advance')} onClick={(e) => { e.stopPropagation(); openPopover('auto', e, { id: p.id }) }}>{p.auto.on && `${p.auto.sec.toFixed(1)}s`}<I.auto size={19} /></button></>}
+        {!g && <><i className="vs" />
         <button className="pb" title={L('곡 정보와 메모', 'Song info')} onClick={(e) => { e.stopPropagation(); openModal('presInfo', { id: p.id }) }}><I.clip size={16} /></button>
         <button className={'pb' + (arr ? ' on' : '')} title={L('배열', 'Arrangement')} onClick={(e) => { e.stopPropagation(); setArr(!arr) }}><I.arrange size={19} /></button>
         <button className="pb" title={L('리플로우로 열기', 'Open in Reflow')} onClick={(e) => { e.stopPropagation(); setUI({ presId: p.id, itemId }); setMode('reflow') }}><I.cols size={19} /></button><i className="vs" />
         <button className={'pb' + (dest === 'announcements' ? ' on' : '')} title={L('송출 레이어', 'Destination')} onClick={(e) => menuFrom(e, [{ label: L('슬라이드 레이어', 'Presentation'), checked: dest === 'slide', run: () => setDest('slide') }, { label: L('공지 레이어', 'Announcements'), checked: dest === 'announcements', run: () => setDest('announcements') }])}><I.target size={16} /></button>
-        <button className={'pb' + (p.transition ? ' on' : '')} title={L('전환 효과', 'Transition')} onClick={(e) => menuFrom(e, [{ label: L('기본값 사용', 'Use Default'), checked: !p.transition, run: () => editPres(L('전환 효과', 'Transition'), p.id, (x) => { x.transition = null }) }, ...TR.map(([v, k, en]) => ({ label: L(k, en), checked: p.transition?.type === v, run: () => editPres(L('전환 효과', 'Transition'), p.id, (x) => { x.transition = { type: v, ms: v === 'cut' ? 0 : 500 } }) }))])}><I.trans size={17} /></button>
+        <button className={'pb' + (p.transition ? ' on' : '')} title={L('전환 효과', 'Transition')} onClick={(e) => menuFrom(e, [{ label: L('기본값 사용', 'Use Default'), checked: !p.transition, run: () => editPres(L('전환 효과', 'Transition'), p.id, (x) => { x.transition = null }) }, ...TR.map(([v, k, en]) => ({ label: L(k, en), checked: p.transition?.type === v, run: () => editPres(L('전환 효과', 'Transition'), p.id, (x) => { x.transition = { type: v, ms: v === 'cut' ? 0 : 500 } }) }))])}><I.trans size={17} /></button></>}
+        {g && <button className="btn sm" onClick={(e) => { e.stopPropagation(); setUI({ presId: p.id, itemId, sel: [] }); setMode('edit') }}><I.edit size={13} />{L('편집', 'Edit')}</button>}
       </div>
       {arr && <Arranger p={p} aid={aid} setAid={setAid} />}
       {!flat.length ? <div style={{ padding: 22, color: '#999', display: 'flex', gap: 12, alignItems: 'center' }}>{L('슬라이드가 없습니다', 'No slides')}<button className="btn sm" onClick={() => newSlide(p.id)}>{L('새 슬라이드', 'New slide')}</button></div> :
-        view === 'grid' ? <div className="gr" style={{ gridTemplateColumns: `repeat(auto-fill, ${w}px)`, contentVisibility: 'auto', containIntrinsicSize: `auto ${Math.ceil(flat.length / 5) * (w * 0.5625 + 40)}px` } as any}>{flat.map((f) => <Cell key={f.pos + f.slide.id} p={p} f={f} w={w} live={isLive(f)} sel={!!sel?.includes(f.slide.id)} itemId={itemId} aid={aid} ed={editing === f.slide.id && !!sel} />)}</div> :
+        view === 'grid' ? <div className="gr" style={{ gridTemplateColumns: `repeat(auto-fill, ${w}px)`, contentVisibility: 'auto', containIntrinsicSize: `auto ${Math.ceil(flat.length / 5) * (w * 0.5625 + 40)}px` } as any}>{flat.map((f) => <Cell key={f.pos + f.slide.id} p={p} f={f} w={w} live={isLive(f)} sel={!!sel?.includes(f.slide.id)} itemId={itemId} aid={aid} ed={editing === f.slide.id && !!sel} bg={g ? mediaBefore(flat, f.pos) : undefined} />)}</div> :
           view === 'easy' ? <div className="easy">{[...new Map(flat.map((f) => [f.gi, f.group])).entries()].map(([gi, g]) => <div key={gi} className="eg"><div className="gl" style={{ background: g.color, color: ink(g.color) }}>{g.name}{g.key && <div style={{ opacity: 0.75, fontWeight: 500 }}>{g.key}</div>}</div><div className="gt">{flat.filter((f) => f.gi === gi).map((f) => <button key={f.pos} data-slide={f.slide.id} className={'et' + (isLive(f) ? ' live' : sel?.includes(f.slide.id) ? ' sel' : '') + (f.slide.disabled ? ' dis' : '')} onClick={(e) => click(e, p, f, itemId, aid)} onContextMenu={(e) => { setUI({ presId: p.id, itemId, sel: [f.slide.id] }); openMenu(e, slideMenu(p, f, [f.slide.id])) }}>{slideText(f.slide) || <span style={{ color: '#888' }}>{L('(글자 없음)', '(No text)')}</span>}</button>)}</div></div>)}</div> :
             <table className="tbl"><thead><tr><th style={{ width: 44 }}>#</th><th style={{ width: 110 }}>{L('그룹', 'Group')}</th><th>{L('내용', 'Text')}</th><th style={{ width: '18%' }}>{L('동작', 'Actions')}</th><th style={{ width: '18%' }}>{L('메모', 'Notes')}</th></tr></thead><tbody>{flat.map((f) => <tr key={f.pos} data-slide={f.slide.id} className={isLive(f) ? 'live' : sel?.includes(f.slide.id) ? 'sel' : ''} style={f.slide.disabled ? { opacity: 0.4 } : undefined} onClick={(e) => click(e, p, f, itemId, aid)} onContextMenu={(e) => { setUI({ presId: p.id, itemId, sel: [f.slide.id] }); openMenu(e, slideMenu(p, f, [f.slide.id])) }}><td>{f.pos + 1}</td><td><span className="gc" style={{ background: f.group.color, color: ink(f.group.color) }}>{f.group.name}</span></td><td>{slideText(f.slide).replace(/\n/g, ' / ')}</td><td style={{ color: '#aaa' }}>{f.slide.actions.map((a) => actionText(a, doc())).join(', ')}</td><td style={{ color: '#aaa' }}>{f.slide.notes}</td></tr>)}</tbody></table>}
     </section>
@@ -167,7 +176,7 @@ export function TransBar({ kind }: { kind: 'slideTransition' | 'mediaTransition'
 }
 
 export function SlideGrid() {
-  const d = useDoc((s) => s.doc), src = useUI((s) => s.source), presId = useUI((s) => s.presId), itemId = useUI((s) => s.itemId), view = useUI((s) => s.view), thumb = useUI((s) => s.thumb)
+  const g = useGeneral(), d = useDoc((s) => s.doc), src = useUI((s) => s.source), presId = useUI((s) => s.presId), itemId = useUI((s) => s.itemId), view = useUI((s) => s.view), thumb = useUI((s) => s.thumb)
   const adhoc = useLive((s) => s.adhoc), liveMedia = useLive((s) => s.media?.media.id)
   const [ref, size] = useSize<HTMLDivElement>()
   const [over, setOver] = useState(false)
@@ -190,9 +199,9 @@ export function SlideGrid() {
       {over && <div className="dropv">{L('놓으면 가져옵니다', 'Drop to import')}</div>}
       <div className="bb">
         <IB title={L('추가', 'Add')} onClick={(e) => menuFrom(e, [{ label: L('새 슬라이드', 'New Slide'), disabled: !d.presentations[presId ?? ''], run: COMMANDS.newSlide }, { label: L('새 프레젠테이션…', 'New Presentation…'), key: 'Mod+N', run: COMMANDS.newPres }, { label: L('가져오기…', 'Import…'), run: COMMANDS.import }])}><I.plus size={16} /></IB><i className="vs" />
-        <TransBar kind="slideTransition" /><i className="vs" /><TransBar kind="mediaTransition" /><span className="grow" />
-        <IB on={view === 'grid'} title={L('격자 보기', 'Grid')} onClick={() => setUI({ view: 'grid' })}><I.grid size={16} /></IB><IB on={view === 'easy'} title={L('글자 보기', 'Easy')} onClick={() => setUI({ view: 'easy' })}><I.T size={15} /></IB><IB on={view === 'table'} title={L('표 보기', 'Table')} onClick={() => setUI({ view: 'table' })}><I.rows size={16} /></IB>
-        <IB title={L('보기 설정', 'View options')} onClick={(e) => openPopover('view', e)}><I.dots size={16} /></IB><Range title={L('슬라이드 크기', 'Slide size')} v={thumb} set={(v) => setUI({ thumb: v })} min={110} max={420} step={2} w={82} />
+        {!g && <><TransBar kind="slideTransition" /><i className="vs" /><TransBar kind="mediaTransition" /></>}<span className="grow" />
+        <IB on={view === 'grid'} title={L('격자 보기', 'Grid')} onClick={() => setUI({ view: 'grid' })}><I.grid size={16} /></IB><IB on={view === 'easy'} title={L('글자 보기', 'Easy')} onClick={() => setUI({ view: 'easy' })}><I.T size={15} /></IB>{!g && <IB on={view === 'table'} title={L('표 보기', 'Table')} onClick={() => setUI({ view: 'table' })}><I.rows size={16} /></IB>}
+        {!g && <IB title={L('보기 설정', 'View options')} onClick={(e) => openPopover('view', e)}><I.dots size={16} /></IB>}<Range title={L('슬라이드 크기', 'Slide size')} v={thumb} set={(v) => setUI({ thumb: v })} min={110} max={420} step={2} w={82} />
       </div>
     </div>
   )

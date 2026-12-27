@@ -37,6 +37,7 @@ jobs:
           $env:APP_BIN = "$env:LOCALAPPDATA\Programs\Selah Presenter\Selah Presenter.exe"
           $env:SHOTS = 'shots'
           node tests/e2e/windows.mjs; if ($LASTEXITCODE) { exit 1 }
+          node tests/e2e/general.mjs; if ($LASTEXITCODE) { exit 1 }
           node tests/e2e/restore.mjs; exit $LASTEXITCODE
       - uses: actions/upload-artifact@v4
         if: always()

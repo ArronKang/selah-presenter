@@ -75,7 +75,8 @@ export const fullJson = (d = doc()) => JSON.stringify(d)
 export async function restoreDoc(json: string) {
   const d = migrate(JSON.parse(json))
   await loadIdbMedia(Object.values(d.media))
-  edit('백업 복원', (x) => { Object.assign(x, d) })
+  // 옛 백업에는 사용 모드가 없으므로 지금 모드를 지킨다
+  edit('백업 복원', (x) => { const { uiMode, setup } = x.settings; Object.assign(x, d); x.settings = { ...x.settings, uiMode, setup } })
 }
 
 /** 자료를 읽고 시작한다. 사용자에게 알릴 문제가 있으면 그 내용을 돌려준다. */
@@ -98,6 +99,7 @@ export async function boot(): Promise<{ title: string; text: string } | null> {
     base = entries._recovered ? null : d // 되살린 경우에는 곧바로 온전한 파일로 다시 쓴다
   } else {
     d = migrate(sampleDoc())
+    d.settings.uiMode = 'general' // 새로 설치한 곳은 쉬운 모드로 시작한다
     // 목록은 잃었지만 곡 파일이 남아 있으면 한 라이브러리에 모아 보여 준다
     const found = Object.entries(entries).filter(([k]) => k.startsWith(PRE)).map(([, v]) => JSON.parse(v) as Presentation)
     if (found.length) d = { ...d, libraries: [...d.libraries, { id: 'l-recovered', name: L('되살린 자료', 'Recovered') }], presentations: { ...d.presentations, ...Object.fromEntries(found.map((p) => [p.id, { ...p, libraryId: 'l-recovered' }])) } }

@@ -10,6 +10,7 @@ import { importFiles, kindOf } from '../lib/media'
 import { L } from '../lib/i18n'
 import { importDocs, isDocFile } from '../lib/import'
 import { G } from '../model/sample'
+import { addSlide, general, generalKey } from './mode'
 
 let clip: Slide[] = []
 export const clipboardSize = () => clip.length
@@ -98,7 +99,7 @@ export const COMMANDS: Record<string, () => void> = {
   newPlaylist: () => { const id = uid('pl'); edit(L('새 재생목록', 'New playlist'), (d) => { d.playlists.push({ id, name: L('새 재생목록', 'New playlist'), items: [] }) }); setUI({ source: { type: 'playlist', id }, editing: id, presId: null, itemId: null }) },
   newLibrary: () => { const id = uid('l'); edit(L('새 라이브러리', 'New library'), (d) => { d.libraries.push({ id, name: L('새 라이브러리', 'New library') }) }); setUI({ source: { type: 'library', id }, editing: id, presId: null, itemId: null }) },
   addHeader: () => { const pl = curPlaylist(); if (!pl) return toast(L('재생목록을 먼저 선택해 주세요', 'Select a playlist first')); const id = uid('i'); const at = pl.items.findIndex((i) => i.id === ui().itemId); addToPlaylist(pl.id, [{ id, type: 'header', name: L('머리글', 'Header'), color: '#34454f' }], at < 0 ? undefined : at + 1); setUI({ editing: id }) },
-  newSlide: () => { const u = ui(); if (u.presId) newSlide(u.presId, u.sel.at(-1)) }, exportBundle: () => openModal('export', { kind: 'bundle' }), exportImages: () => openModal('export', { kind: 'images' }), backup: () => openModal('settings', { tab: 'data' }),
+  newSlide: () => { if (general()) return addSlide(); const u = ui(); if (u.presId) newSlide(u.presId, u.sel.at(-1)) }, exportBundle: () => openModal('export', { kind: 'bundle' }), exportImages: () => openModal('export', { kind: 'images' }), backup: () => openModal('settings', { tab: 'data' }),
   screens: () => openModal('settings', { tab: 'screens' }), themes: () => openModal('themes'), quickText: () => openModal('text'),
 }
 export const keyOf = (e: KeyboardEvent): string => {
@@ -113,9 +114,10 @@ export function onKey(e: KeyboardEvent) {
   const u = ui(), k = keyOf(e), keys = doc().settings.keys
   const cmd = Object.keys(keys).find((c) => keys[c] === k)
   const inText = typing(e.target)
+  if (general() && generalKey(e, k, cmd, inText)) return
   // 글자를 입력하는 중에는 지우기 F키와 화면 켜기 같은 송출 명령만 받는다
   if (cmd && LIVE_KEYS.has(cmd) && (!inText || /^F\d+$/.test(k) || k.startsWith('Mod+'))) { e.preventDefault(); COMMANDS[cmd](); return }
-  if (k === 'Escape' && u.modal && !inText) return closeModal()
+  if (k === 'Escape' && u.modal && u.modal.type !== 'setup' && !inText) return closeModal()
   if (inText || u.modal) return
   if (cmd === 'undo' || cmd === 'redo') { e.preventDefault(); COMMANDS[cmd](); return }
   if (u.mode === 'edit') return

@@ -12,6 +12,7 @@ import type { Playlist, PlaylistItem, Presentation } from '../model/types'
 import { L } from '../lib/i18n'
 import { match } from '../lib/hangul'
 import { isElectron } from '../lib/bridge'
+import { general } from '../store/mode'
 import { slideText } from '../model/make'
 
 export function presMenu(p: Presentation, item?: { pl: Playlist; it: PlaylistItem }): MenuItem[] {
@@ -20,6 +21,13 @@ export function presMenu(p: Presentation, item?: { pl: Playlist; it: PlaylistIte
   const aid = item?.it.type === 'pres' && item.it.arrangementId !== undefined ? item.it.arrangementId : p.arrangementId
   const dest = (item?.it.type === 'pres' && item.it.dest) || p.dest
   const pls = d.playlists.filter((x) => !x.isFolder)
+  const del: MenuItem = { label: L('라이브러리에서 삭제…', 'Delete from Library…'), danger: true, run: () => openModal('confirm', { title: L('프레젠테이션 삭제', 'Delete Presentation'), text: L(`"${p.name}"을(를) 라이브러리와 모든 재생목록에서 삭제할까요? 실행 취소로 되돌릴 수 있습니다.`, `Delete "${p.name}" from the library and every playlist? You can undo this.`), ok: L('삭제', 'Delete'), run: () => deletePres([p.id]) }) }
+  if (general()) return [
+    { label: L('재생목록에 넣기', 'Add to Playlist'), sub: pls.map((x) => ({ label: x.name, icon: <PlIcon />, run: () => addToPlaylist(x.id, [presItem(p.id)]) })) },
+    { label: L('이름 변경', 'Rename'), run: () => setUI({ editing: item?.it.id ?? p.id }) }, { label: L('복제', 'Duplicate'), run: () => duplicatePres(p.id) },
+    ...(aid ? [{ label: L('부르는 순서 되돌리기', 'Reset Arrangement'), run: () => (item ? setItem((x) => { x.arrangementId = null }) : editPres(L('배열', 'Arrangement'), p.id, (x) => { x.arrangementId = null })) }] : []), { sep: true },
+    ...(item ? [{ label: L('재생목록에서 빼기', 'Remove from Playlist'), run: () => removeItem(item.pl.id, item.it.id) }] : []), del,
+  ]
   return [
     { label: L('추가할 곳', 'Add to'), sub: [{ header: true, label: L('재생목록', 'PLAYLIST') }, ...pls.map((x) => ({ label: x.name, icon: <PlIcon />, run: () => addToPlaylist(x.id, [presItem(p.id)]) }))] },
     { label: L('이동할 곳', 'Move to'), sub: [{ header: true, label: L('라이브러리', 'LIBRARY') }, ...d.libraries.map((l) => ({ label: l.name, icon: <LibIcon />, checked: l.id === p.libraryId, disabled: l.id === p.libraryId, run: () => editPres(L('라이브러리 이동', 'Move'), p.id, (x) => { x.libraryId = l.id }) }))] },
@@ -34,7 +42,7 @@ export function presMenu(p: Presentation, item?: { pl: Playlist; it: PlaylistIte
     { label: L('복제', 'Duplicate'), run: () => duplicatePres(p.id) },
     { label: L('이름 변경', 'Rename'), run: () => setUI({ editing: item?.it.id ?? p.id }) },
     ...(item ? [{ label: L('재생목록에서 빼기', 'Remove from Playlist'), run: () => removeItem(item.pl.id, item.it.id) }] : []),
-    { label: L('라이브러리에서 삭제…', 'Delete from Library…'), danger: true, run: () => openModal('confirm', { title: L('프레젠테이션 삭제', 'Delete Presentation'), text: L(`"${p.name}"을(를) 라이브러리와 모든 재생목록에서 삭제할까요? 실행 취소로 되돌릴 수 있습니다.`, `Delete "${p.name}" from the library and every playlist? You can undo this.`), ok: L('삭제', 'Delete'), run: () => deletePres([p.id]) }) },
+    del,
     { sep: true },
     { label: L('묶음 파일로 내보내기…', 'Export as Bundle…'), disabled: !isElectron, run: () => openModal('export', { kind: 'bundle', ids: [p.id] }) },
     { label: L('이미지로 내보내기…', 'Export as Images…'), disabled: !isElectron, run: () => openModal('export', { kind: 'images', ids: [p.id] }) },

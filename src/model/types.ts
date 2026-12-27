@@ -189,6 +189,10 @@ export interface Look { id: ID; name: string; screens: Record<ID, LookScreen> }
 export interface Settings {
   lang: 'ko' | 'en'
   churchName: string
+  /** general: PPT처럼 쉽게, expert: 모든 기능 */
+  uiMode: 'general' | 'expert'
+  /** 처음 설정을 마쳤는지 */
+  setup: boolean
   slideTransition: Transition
   mediaTransition: Transition
   audioFade: number

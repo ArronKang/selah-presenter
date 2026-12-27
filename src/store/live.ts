@@ -142,7 +142,7 @@ export function triggerMedia(id: ID, toAnn = false, list?: ID[]) {
   if (m.kind === 'audio') return set({ audio: playback(m), audioList: list ?? live().audioList })
   const cur = toAnn ? live().annMedia : live().media
   // 같은 반복 배경이 이미 재생 중이면 처음부터 다시 틀지 않는다
-  if (cur?.media.id === id && cur.media.loop && cur.playing) return
+  if (cur?.media.id === id && cur.media.src === m.src && cur.media.fit === m.fit && (m.kind !== 'video' || (cur.media.loop && cur.playing))) return
   set(toAnn ? { annMedia: playback(m) } : { media: playback(m) })
 }
 export type Deck = 'media' | 'annMedia' | 'audio'
