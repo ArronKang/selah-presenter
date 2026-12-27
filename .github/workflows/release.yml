@@ -1,0 +1,94 @@
+# package.json의 version을 올려 main에 올리면 새 버전을 만들어 배포한다.
+name: 배포
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: release, cancel-in-progress: false }
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs: { version: '${{ steps.v.outputs.version }}', new: '${{ steps.v.outputs.new }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          V=$(node -p "require('./package.json').version"); echo "version=$V" >> "$GITHUB_OUTPUT"
+          if gh release view "v$V" >/dev/null 2>&1; then echo "new=false" >> "$GITHUB_OUTPUT"; else echo "new=true" >> "$GITHUB_OUTPUT"; fi
+  windows:
+    needs: version
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm test
+      - run: npm run dist:win
+      - run: npm install --no-save playwright@1
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
+      - name: 설치해서 실제로 켜 보기
+        shell: pwsh
+        run: |
+          Start-Process (Get-ChildItem release/Selah-Presenter-Setup-*.exe).FullName '/S' -Wait
+          $env:APP_BIN = "$env:LOCALAPPDATA\Programs\Selah Presenter\Selah Presenter.exe"
+          $env:SHOTS = 'shots'
+          node tests/e2e/windows.mjs; if ($LASTEXITCODE) { exit 1 }
+          node tests/e2e/restore.mjs; exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots, path: shots, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        with: { name: win, path: "release/*.exe\nrelease/*.blockmap\nrelease/latest.yml", if-no-files-found: error }
+  mac:
+    needs: version
+    if: needs.version.outputs.new == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run dist:mac
+      - uses: actions/upload-artifact@v4
+        with: { name: mac, path: release/*.dmg, if-no-files-found: error }
+  release:
+    needs: [version, windows, mac]
+    # 맥 빌드가 실패해도 Windows 업데이트는 내보낸다
+    if: always() && needs.version.outputs.new == 'true' && needs.windows.result == 'success'
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: '{win,mac}', path: out, merge-multiple: true }
+      - env: { GH_TOKEN: '${{ github.token }}', V: '${{ needs.version.outputs.version }}' }
+        run: |
+          awk -v v="$V" '/^## /{on=($2==v);next} on' CHANGELOG.md > notes.md
+          ls -la out; gh release create "v$V" out/* --title "Selah Presenter $V" --notes-file notes.md --target "$GITHUB_SHA"
+  update-test:
+    # 바로 앞 버전을 설치한 뒤 새 버전으로 저절로 바뀌는지 실제 Windows에서 확인한다
+    needs: [version, release]
+    if: always() && needs.release.result == 'success'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-save --prefix e2e playwright@1
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
+      - shell: pwsh
+        env: { GH_TOKEN: '${{ github.token }}', V: '${{ needs.version.outputs.version }}' }
+        run: |
+          $old = gh release list --exclude-drafts --limit 10 --json tagName --jq '.[].tagName' | Where-Object { $_ -ne "v$env:V" } | Select-Object -First 1
+          if (-not $old) { Write-Host '이전 버전이 없어 건너뜀'; exit 0 }
+          gh release download $old --pattern '*Setup*.exe' --dir old
+          Start-Process (Get-ChildItem old/*.exe).FullName '/S' -Wait
+          $env:NODE_PATH = "$PWD\e2e\node_modules"
+          $env:APP_BIN = "$env:LOCALAPPDATA\Programs\Selah Presenter\Selah Presenter.exe"
+          node tests/e2e/update.mjs $old.TrimStart('v') $env:V; exit $LASTEXITCODE

@@ -1,0 +1,36 @@
+.sv { position: absolute; inset: 0; width: 1920px; height: 1080px; overflow: hidden; }
+.sv-el { position: absolute; box-sizing: border-box; display: flex; transform-origin: 50% 50%; }
+.sv-text { width: 100%; white-space: pre-wrap; word-break: keep-all; overflow-wrap: break-word; font-kerning: normal; font-feature-settings: "tnum"; outline: none; }
+.sv-bar { -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.scaled { position: relative; overflow: hidden; flex: none; }
+.out { position: absolute; inset: 0; width: 1920px; height: 1080px; overflow: hidden; isolation: isolate; }
+.ly { position: absolute; inset: 0; animation-fill-mode: both; animation-timing-function: linear; will-change: opacity, transform; }
+.ticker { position: absolute; white-space: nowrap; top: 50%; translate: 0 -50%; animation: tick linear infinite; }
+@keyframes tick { from { transform: translateX(var(--from)); } to { transform: translateX(var(--to)); } }
+@keyframes fin { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fout { from { opacity: 1; } to { opacity: 0; } }
+@keyframes fin2 { 0%, 50% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes fout2 { 0% { opacity: 1; } 50%, 100% { opacity: 0; } }
+@keyframes pli { from { transform: translateX(100%); } } @keyframes plo { to { transform: translateX(-100%); } }
+@keyframes pri { from { transform: translateX(-100%); } } @keyframes pro { to { transform: translateX(100%); } }
+@keyframes pui { from { transform: translateY(100%); } } @keyframes puo { to { transform: translateY(-100%); } }
+@keyframes pdi { from { transform: translateY(-100%); } } @keyframes pdo { to { transform: translateY(100%); } }
+@keyframes wi { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes wo { from { clip-path: inset(0 0 0 0); } to { clip-path: inset(0 0 0 100%); } }
+@keyframes zi { from { opacity: 0; transform: scale(.92); } } @keyframes zo { to { opacity: 0; transform: scale(1.08); } }
+@keyframes bi { from { opacity: 0; filter: blur(30px); } } @keyframes bo { to { opacity: 0; filter: blur(30px); } }
+.tr-dissolve-in { animation-name: fin; } .tr-dissolve-out { animation-name: fout; }
+.tr-black-in { animation-name: fin2; } .tr-black-out { animation-name: fout2; }
+.tr-push-left-in { animation-name: pli; } .tr-push-left-out { animation-name: plo; }
+.tr-push-right-in { animation-name: pri; } .tr-push-right-out { animation-name: pro; }
+.tr-push-up-in { animation-name: pui; } .tr-push-up-out { animation-name: puo; }
+.tr-push-down-in { animation-name: pdi; } .tr-push-down-out { animation-name: pdo; }
+[class*="tr-push"], .tr-zoom-in, .tr-zoom-out, .tr-blur-in, .tr-blur-out, .tr-wipe-in, .tr-wipe-out { animation-timing-function: cubic-bezier(.4, 0, .2, 1); }
+.tr-wipe-in { animation-name: wi; } .tr-wipe-out { animation-name: wo; }
+.tr-zoom-in { animation-name: zi; } .tr-zoom-out { animation-name: zo; }
+.tr-blur-in { animation-name: bi; } .tr-blur-out { animation-name: bo; }
+.identify { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fff; background: rgba(240, 120, 20, .92); font-family: "Pretendard Variable", sans-serif; line-height: 1.1; z-index: 99; }
+.identify b { font-size: 2.6em; } .identify span { font-weight: 600; }
+.input-err { position: absolute; inset: 0; display: grid; place-items: center; color: #aaa; font-size: 48px; }
+.output-body, .output-body html { margin: 0; overflow: hidden; }
+.output-body.nocursor, .output-body.nocursor * { cursor: none !important; }
